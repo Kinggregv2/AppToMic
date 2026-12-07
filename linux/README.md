@@ -9,21 +9,31 @@ apart from `engine/server.py` and `engine/languages.tsv`, so keep the whole `App
 Packages are on the [releases page](https://github.com/Kinggregv2/AppToMic/releases). They carry their own .NET
 and pull in what the program needs.
 
+**Arch, CachyOS** (and what is built on them)
+
+```sh
+sudo pacman -U apptomic-*-x86_64.pkg.tar.zst
+```
+
 **Debian 13, Ubuntu 24.04 or newer** (and what is built on them)
 
 ```sh
-sudo apt install ./apptomic_1.0.0_amd64.deb
+sudo apt install ./apptomic_*_amd64.deb
 ```
 
 **Fedora**
 
 ```sh
-sudo dnf install ./apptomic-1.0.0-1.x86_64.rpm
+sudo dnf install ./apptomic-*.x86_64.rpm
 ```
 
 Fedora's own ffmpeg (`ffmpeg-free`) leaves out some formats; the full one is in RPM Fusion.
 
-**Arch, CachyOS** (built from the sources)
+**Anything else:** unpack `AppToMic-*-linux-x64.tar.gz` and run `AppToMic/AppToMic`.
+
+After installing a package, start "App to Mic" from the app menu or run `apptomic`.
+
+### From the sources (Arch)
 
 ```sh
 sudo pacman -S --needed dotnet-sdk pipewire pipewire-pulse wireplumber libpulse ffmpeg
@@ -33,13 +43,9 @@ bash build.sh --install
 `build.sh` alone builds into `./publish` (run `./publish/AppToMic`). With `--install` it also copies the program to
 `~/.local/share/AppToMic/app` and adds "App to Mic" to the app menu.
 
-**Anything else:** unpack `AppToMic-1.0.0-linux-x64.tar.gz` and run `AppToMic/AppToMic`.
-
-After installing a package, start "App to Mic" from the app menu or run `apptomic`.
-
 ## Extra packages, only for the nodes that need them
 
-The .deb and .rpm install the first three rows on their own.
+The .deb and .rpm install the first three rows on their own; the Arch package lists them as optional.
 
 | For | Arch | Debian, Ubuntu | Fedora |
 | --- | --- | --- | --- |
@@ -69,7 +75,7 @@ It installs into `~/.local/share/AppToMic/engine`. An NVIDIA card is used when t
 ## Building the packages
 
 ```sh
-bash package.sh 1.0.0     # needs dotnet-sdk, dpkg-deb and rpmbuild; writes ./dist
+bash package.sh 1.0.1     # needs dotnet-sdk, dpkg-deb and rpmbuild (makepkg for the Arch package); writes ./dist
 ```
 
 ## MIDI

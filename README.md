@@ -5,8 +5,10 @@ Pick an app (a game, a browser, a music player…), process it, and send it into
 
 Everything runs locally. No accounts, no telemetry, nothing sent anywhere.
 
-**Linux:** there is a Linux version too (Arch, Debian, Ubuntu, Fedora), see [linux/README.md](linux/README.md).
-The rest of this page is about Windows.
+**Download:** ready-made builds for Windows, Arch, Debian/Ubuntu and Fedora are on the
+[releases page](https://github.com/Kinggregv2/AppToMic/releases). On Windows, unpack the zip and run `AppToMic.exe`.
+
+**Linux:** see [linux/README.md](linux/README.md). The rest of this page is about Windows.
 
 ## What it can do
 
@@ -32,6 +34,7 @@ The rest of this page is about Windows.
 - A virtual audio cable so other apps can use the output as a microphone. The app offers a one-click install of
   [VB-CABLE](https://vb-audio.com/Cable/) (free, by VB-Audio; downloaded from their site, not bundled).
 - Optional, for speech to text: run `engine\setup.ps1` (see below). An NVIDIA GPU makes it fast; it also runs on the CPU.
+- Optional, for the YouTube node: [yt-dlp](https://github.com/yt-dlp/yt-dlp) as `tools\yt-dlp.exe` next to `AppToMic.exe` (not bundled).
 
 ## Build
 

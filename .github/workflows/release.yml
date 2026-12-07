@@ -1,0 +1,82 @@
+# Pushing a tag like v1.0.1 builds App to Mic for Windows, Arch, Debian and Fedora and publishes a release.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build .deb, .rpm and .tar.gz
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq rpm
+          bash linux/package.sh "${GITHUB_REF_NAME#v}"
+
+      - name: Build the Arch package (inside Arch, from the .tar.gz)
+        run: |
+          docker run --rm -v "$PWD:/src" archlinux:latest bash -c "
+            pacman -Sy --noconfirm --needed fakeroot binutils debugedit >/dev/null &&
+            useradd -m build && chown -R build /src/linux/dist &&
+            su build -c 'bash /src/linux/package.sh ${GITHUB_REF_NAME#v} --arch-only'"
+          ls linux/dist/*.pkg.tar.zst
+
+      - name: The .deb installs on Debian
+        run: docker run --rm -v "$PWD/linux/dist:/dist:ro" debian:13 sh -c "apt-get update -qq && apt-get install -y --no-install-recommends /dist/*.deb && test -x /opt/apptomic/AppToMic"
+
+      - name: The .rpm installs on Fedora
+        run: docker run --rm -v "$PWD/linux/dist:/dist:ro" fedora:latest sh -c "dnf install -y --setopt=install_weak_deps=False /dist/*.rpm && test -x /opt/apptomic/AppToMic"
+
+      - name: The Arch package installs on Arch
+        run: docker run --rm -v "$PWD/linux/dist:/dist:ro" archlinux:latest sh -c "pacman -Syu --noconfirm >/dev/null && pacman -U --noconfirm /dist/*.pkg.tar.zst && test -x /opt/apptomic/AppToMic"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" linux/dist/* \
+            --title "App to Mic $V" \
+            --notes "| System | Download | Install |
+          | --- | --- | --- |
+          | Windows 10 / 11 | \`AppToMic-$V-windows-x64.zip\` | unpack, run \`AppToMic.exe\` |
+          | Arch, CachyOS | \`apptomic-$V-1-x86_64.pkg.tar.zst\` | \`sudo pacman -U apptomic-$V-1-x86_64.pkg.tar.zst\` |
+          | Debian 13, Ubuntu 24.04 or newer | \`apptomic_${V}_amd64.deb\` | \`sudo apt install ./apptomic_${V}_amd64.deb\` |
+          | Fedora | \`apptomic-$V-1.x86_64.rpm\` | \`sudo dnf install ./apptomic-$V-1.x86_64.rpm\` |
+          | Other Linux | \`AppToMic-$V-linux-x64.tar.gz\` | unpack, run \`AppToMic/AppToMic\` |
+
+          More: [Windows](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/README.md), [Linux](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/linux/README.md)"
+
+  windows:
+    needs: linux
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Build AppToMic.exe
+        shell: cmd
+        run: build.cmd
+
+      - name: Zip it and add it to the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if (-not (Test-Path AppToMic.exe)) { throw "AppToMic.exe was not built" }
+          $v = $env:GITHUB_REF_NAME -replace '^v', ''
+          New-Item -ItemType Directory zip\AppToMic\engine | Out-Null
+          Copy-Item AppToMic.exe, README.md, LICENSE zip\AppToMic\
+          Copy-Item engine\server.py, engine\languages.tsv, engine\setup.ps1 zip\AppToMic\engine\
+          Compress-Archive -Path zip\AppToMic -DestinationPath "AppToMic-$v-windows-x64.zip"
+          gh release upload $env:GITHUB_REF_NAME "AppToMic-$v-windows-x64.zip"
