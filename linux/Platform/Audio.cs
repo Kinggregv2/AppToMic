@@ -210,37 +210,82 @@ namespace AppToMic
                 var devs = GetDevices(RENDER);
                 var d = devs.FirstOrDefault(x => x.Id == CableSink);
                 if (d != null) return d;
-                if (!CreateCable(CableSink, CableSource, "AppToMic")) return null;
+                var cables = LoadCables();
+                if (!cables.Any(c => c.Key == CableSink)) { cables.Insert(0, new KeyValuePair<string, string>(CableSink, DefaultLabel(CableSink))); SaveCables(cables); }
+                if (!CreateCable(CableSink, CableSource, LabelOf(CableSink))) return null;
                 return GetDevices(RENDER).FirstOrDefault(x => x.Id == CableSink);
             }
             catch { return null; }
         }
 
-        // ---- virtual cables. The first one ("apptomic") always exists; more can be added for "App output" nodes.
-        // They disappear when the audio server restarts, so their names are kept in cables.txt and recreated on start.
+        // ---- virtual cables. "apptomic" is the one the "Virtual mic" output uses (made again whenever that needs it);
+        // more can be added for "App output" nodes. Each one has a name the user picks.
+        // They disappear when the audio server restarts, so they are kept in cables.txt ("sink<TAB>name" per line)
+        // and recreated on start.
         static readonly string CablesFile = Path.Combine(AppPaths.Config, "cables.txt");
+        static readonly object cablesLock = new object();
         public static string SourceOf(string sink) { return sink + "_mic"; }
-        static string LabelOf(string sink) { return sink == CableSink ? "AppToMic" : "AppToMic-" + sink.Substring(CableSink.Length); }
+        static string DefaultLabel(string sink) { return sink == CableSink ? "AppToMic" : "AppToMic-" + sink.Substring(CableSink.Length); }
 
-        public static List<string> CableNames()
+        static bool ValidSink(string n) { return n.StartsWith(CableSink, StringComparison.Ordinal) && n.All(ch => char.IsLetterOrDigit(ch)); }
+
+        // sink → name, in the order they were made. No file yet: just the main cable.
+        static List<KeyValuePair<string, string>> LoadCables()
         {
-            var names = new List<string> { CableSink };
-            try
+            var list = new List<KeyValuePair<string, string>>();
+            lock (cablesLock)
             {
-                if (File.Exists(CablesFile))
+                try
+                {
+                    if (!File.Exists(CablesFile)) { list.Add(new KeyValuePair<string, string>(CableSink, DefaultLabel(CableSink))); return list; }
                     foreach (var l in File.ReadAllLines(CablesFile))
                     {
-                        string n = l.Trim();
-                        if (n.StartsWith(CableSink, StringComparison.Ordinal) && n.All(ch => char.IsLetterOrDigit(ch)) && !names.Contains(n)) names.Add(n);
+                        int tab = l.IndexOf('\t');
+                        string n = (tab < 0 ? l : l.Substring(0, tab)).Trim();
+                        string label = tab < 0 ? "" : CleanLabel(l.Substring(tab + 1));
+                        if (!ValidSink(n) || list.Any(c => c.Key == n)) continue;
+                        list.Add(new KeyValuePair<string, string>(n, label ?? DefaultLabel(n)));
                     }
+                }
+                catch { }
             }
-            catch { }
-            return names;
+            return list;
         }
 
-        static void SaveCableNames(List<string> names)
+        static void SaveCables(List<KeyValuePair<string, string>> cables)
         {
-            try { Directory.CreateDirectory(AppPaths.Config); File.WriteAllLines(CablesFile, names); } catch { }
+            lock (cablesLock)
+            {
+                try { Directory.CreateDirectory(AppPaths.Config); File.WriteAllLines(CablesFile, cables.Select(c => c.Key + "\t" + c.Value)); } catch { }
+            }
+        }
+
+        public static List<string> CableNames() { return LoadCables().Select(c => c.Key).ToList(); }
+
+        // The name the user gave a cable; its devices are "<name>-Output" and "<name>-Microphone".
+        public static string LabelOf(string sink)
+        {
+            var c = LoadCables().FirstOrDefault(x => x.Key == sink);
+            return c.Key != null ? c.Value : DefaultLabel(sink);
+        }
+
+        // A usable cable name, or null. The audio server's module arguments take plain ASCII, without quotes or backslashes.
+        public static string CleanLabel(string label)
+        {
+            if (label == null) return null;
+            label = string.Join(" ", label.Split((char[])null, StringSplitOptions.RemoveEmptyEntries));
+            if (label.Length == 0 || label.Length > 40) return null;
+            if (label.Any(ch => ch == '\'' || ch == '"' || ch == '\\' || ch < ' ' || ch > '~')) return null;
+            return label;
+        }
+
+        // Why a name can't be used for this cable, or null if it can.
+        public static string LabelProblem(string label, string forSink = null)
+        {
+            string clean = CleanLabel(label);
+            if (clean == null) return "Use 1-40 plain characters (A-Z, 0-9, spaces, punctuation), without quotes or backslashes.";
+            if (LoadCables().Any(c => c.Key != forSink && string.Equals(c.Value, clean, StringComparison.OrdinalIgnoreCase))) return "There is already a cable called \"" + clean + "\".";
+            return null;
         }
 
         // Create whichever cables are missing. Returns false if one couldn't be made (no PipeWire / PulseAudio server?).
@@ -248,33 +293,80 @@ namespace AppToMic
         {
             bool ok = true;
             var have = new HashSet<string>(GetDevices(RENDER).Select(d => d.Id));
-            foreach (var n in CableNames())
-                if (!have.Contains(n) && !CreateCable(n, SourceOf(n), LabelOf(n))) ok = false;
+            foreach (var c in LoadCables())
+                if (!have.Contains(c.Key) && !CreateCable(c.Key, SourceOf(c.Key), c.Value)) ok = false;
             return ok;
         }
 
-        public static string AddCable()
+        // Make a new cable with the given name (null: a numbered one). Returns its sink, or null.
+        public static string AddCable(string label = null)
         {
-            var names = CableNames();
-            int i = 2; while (names.Contains(CableSink + i)) i++;
+            var cables = LoadCables();
+            int i = 2; while (cables.Any(c => c.Key == CableSink + i) || DeviceExists(CableSink + i)) i++;
             string name = CableSink + i;
-            if (!CreateCable(name, SourceOf(name), LabelOf(name))) return null;
-            names.Add(name); SaveCableNames(names);
+            if (label == null) label = DefaultLabel(name);
+            else if ((label = CleanLabel(label)) == null) return null;
+            if (!CreateCable(name, SourceOf(name), label)) return null;
+            cables.Add(new KeyValuePair<string, string>(name, label)); SaveCables(cables);
             return name;
         }
 
+        static bool DeviceExists(string sink) { return GetDevices(RENDER).Any(d => d.Id == sink); }
+
+        // Give a cable a new name. The devices are made again under it; what was playing into the cable or
+        // recording from it is put back on it.
+        public static bool RenameCable(string sink, string label)
+        {
+            label = CleanLabel(label);
+            if (label == null) return false;
+            var cables = LoadCables();
+            int at = cables.FindIndex(c => c.Key == sink);
+            if (at < 0) return false;
+            cables[at] = new KeyValuePair<string, string>(sink, label); SaveCables(cables);
+            if (!DeviceExists(sink)) return CreateCable(sink, SourceOf(sink), label);
+            var playing = StreamsOn("sink-inputs", "sinks", sink);
+            var recording = StreamsOn("source-outputs", "sources", SourceOf(sink));
+            UnloadCable(sink);
+            if (!CreateCable(sink, SourceOf(sink), label)) return false;
+            foreach (var s in playing) Sh.Run("pactl", "move-sink-input", s, sink);
+            foreach (var s in recording) Sh.Run("pactl", "move-source-output", s, SourceOf(sink));
+            return true;
+        }
+
+        // Indexes of the streams ("sink-inputs" / "source-outputs") on a device.
+        static List<string> StreamsOn(string streams, string devices, string device)
+        {
+            var list = new List<string>();
+            string idx = null;
+            foreach (var line in (Sh.Run("pactl", "list", "short", devices) ?? "").Split('\n'))
+            {
+                var p = line.Split('\t');
+                if (p.Length > 1 && p[1] == device) { idx = p[0]; break; }
+            }
+            if (idx == null) return list;
+            foreach (var line in (Sh.Run("pactl", "list", "short", streams) ?? "").Split('\n'))
+            {
+                var p = line.Split('\t');
+                if (p.Length > 1 && p[1] == idx) list.Add(p[0]);
+            }
+            return list;
+        }
+
+        static void UnloadCable(string sink)
+        {
+            string o = Sh.Run("pactl", "list", "short", "modules") ?? "";
+            // the source is fed from the sink, so it goes first
+            var lines = o.Split('\n').Select(l => l.Split('\t')).Where(p => p.Length >= 3).ToList();
+            foreach (var p in lines.Where(p => p[2].Split(' ').Contains("source_name=" + SourceOf(sink)))) Sh.Run("pactl", "unload-module", p[0]);
+            foreach (var p in lines.Where(p => p[2].Split(' ').Contains("sink_name=" + sink))) Sh.Run("pactl", "unload-module", p[0]);
+        }
+
+        // Delete a cable: its devices go, and it isn't made again on the next start.
+        // (The main one comes back if a "Virtual mic" output needs it.)
         public static void RemoveCable(string sink)
         {
-            if (sink == CableSink) return;
-            string o = Sh.Run("pactl", "list", "short", "modules") ?? "";
-            foreach (var line in o.Split('\n'))
-            {
-                var parts = line.Split('\t');
-                if (parts.Length < 3) continue;
-                var args = parts[2].Split(' ');
-                if (args.Contains("sink_name=" + sink) || args.Contains("source_name=" + SourceOf(sink))) Sh.Run("pactl", "unload-module", parts[0]);
-            }
-            var names = CableNames(); names.Remove(sink); SaveCableNames(names);
+            UnloadCable(sink);
+            var cables = LoadCables(); cables.RemoveAll(c => c.Key == sink); SaveCables(cables);
         }
 
         // Every cable that currently exists: Key "sink|source" (we play into the sink, an app records the source).
@@ -282,9 +374,9 @@ namespace AppToMic
         {
             var sinks = GetDevices(RENDER); var sources = GetDevices(CAPTURE);
             var list = new List<Option>();
-            foreach (var n in CableNames())
-                if (sinks.Any(d => d.Id == n) && sources.Any(d => d.Id == SourceOf(n)))
-                    list.Add(new Option(n + "|" + SourceOf(n), LabelOf(n)));
+            foreach (var c in LoadCables())
+                if (sinks.Any(d => d.Id == c.Key) && sources.Any(d => d.Id == SourceOf(c.Key)))
+                    list.Add(new Option(c.Key + "|" + SourceOf(c.Key), c.Value));
             return list;
         }
 
@@ -366,12 +458,15 @@ namespace AppToMic
         {
             int code;
             Sh.Run(out code, "pactl", "load-module", "module-null-sink", "sink_name=" + sink,
-                "sink_properties=device.description=" + label + "-Output", "channel_map=front-left,front-right", "rate=" + RATE);
+                "sink_properties=" + Description(label + "-Output"), "channel_map=front-left,front-right", "rate=" + RATE);
             if (code != 0) return false;
             Sh.Run(out code, "pactl", "load-module", "module-remap-source", "master=" + sink + ".monitor", "source_name=" + source,
-                "source_properties=device.description=" + label + "-Microphone", "channel_map=front-left,front-right");
+                "source_properties=" + Description(label + "-Microphone"), "channel_map=front-left,front-right");
             return code == 0;
         }
+
+        // "device.description='My cable-Output'": quoted twice (module argument, then property) so names can have spaces
+        static string Description(string text) { return "\"device.description='" + text + "'\""; }
 
         // One stream an app is playing.
         public class AppStream

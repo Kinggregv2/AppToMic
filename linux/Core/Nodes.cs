@@ -270,7 +270,7 @@ namespace AppToMic
 
         void UpdateInfo()
         {
-            Info = dev.Key == Audio.CableSink ? "Other apps: use \"AppToMic-Microphone\" as mic" : null;
+            Info = dev.Key == Audio.CableSink ? "Other apps: use \"" + Audio.LabelOf(Audio.CableSink) + "-Microphone\" as mic" : null;
         }
 
         public override void Start() { Restart(); }

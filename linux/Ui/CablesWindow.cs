@@ -1,8 +1,9 @@
-// "Virtual cables" window: the virtual microphones App to Mic has made, and adding / removing more.
+// "Virtual cables" window: the virtual microphones App to Mic has made, and adding, renaming and deleting them.
 // On Linux a cable is just two PipeWire devices (an output we play into and a microphone other apps record),
 // so there is nothing to install: they are created on the spot.
 using System;
 using System.Linq;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
@@ -20,16 +21,18 @@ namespace AppToMic
 
         public CablesWindow()
         {
-            Title = "Virtual cables"; Width = 520; Height = 430; ShowInTaskbar = false; CanResize = false;
+            Title = "Virtual cables"; Width = 560; Height = 430; ShowInTaskbar = false; CanResize = false;
             WindowStartupLocation = WindowStartupLocation.CenterOwner;
             Skin.Apply(this);
 
             var add = new Btn("Add a cable");
-            add.Click += delegate
+            add.Click += async delegate
             {
-                string made = Audio.AddCable();
-                Say(made != null ? "Added. Other apps can now pick \"" + Label(made) + "-Microphone\"." : "Couldn't add a cable. Is PipeWire (with pipewire-pulse) running?", made != null ? Skin.Good : Skin.Bad);
-                Fill();
+                string name = await AskName("Add a cable", NextFreeName(), "Add", null);
+                if (name == null) return;
+                string made = Audio.AddCable(name);
+                Say(made != null ? "Added. Other apps can now pick \"" + Audio.LabelOf(made) + "-Microphone\"." : "Couldn't add a cable. Is PipeWire (with pipewire-pulse) running?", made != null ? Skin.Good : Skin.Bad);
+                Fill(true);
             };
             var bar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8), Spacing = 6 };
             bar.Children.Add(add);
@@ -47,16 +50,55 @@ namespace AppToMic
             Closed += delegate { refresh.Stop(); };
         }
 
-        static string Label(string sink) { return sink == Audio.CableSink ? "AppToMic" : "AppToMic-" + sink.Substring(Audio.CableSink.Length); }
+        static string NextFreeName()
+        {
+            var taken = Audio.CableNames().Select(Audio.LabelOf).ToList();
+            int i = 2; while (taken.Any(t => string.Equals(t, "AppToMic-" + i, StringComparison.OrdinalIgnoreCase))) i++;
+            return "AppToMic-" + i;
+        }
+
+        // Asks until the name is usable; null if cancelled.
+        async Task<string> AskName(string title, string start, string ok, string forSink)
+        {
+            string name = start;
+            while (true)
+            {
+                name = await Ui.Prompt(this, title, name, ok, false, true);
+                if (name == null) return null;
+                string problem = Audio.LabelProblem(name, forSink);
+                if (problem == null) return Audio.CleanLabel(name);
+                Say(problem, Skin.Bad);
+            }
+        }
+
+        async void Rename(string sink)
+        {
+            string old = Audio.LabelOf(sink);
+            string name = await AskName("Rename \"" + old + "\"", old, "Rename", sink);
+            if (name == null || name == old) return;
+            bool ok = Audio.RenameCable(sink, name);
+            Say(ok ? "Renamed. Apps now see \"" + name + "-Microphone\"." : "Couldn't rename it. Is PipeWire (with pipewire-pulse) running?", ok ? Skin.Good : Skin.Bad);
+            Fill(true);
+        }
+
+        async void Delete(string sink)
+        {
+            string label = Audio.LabelOf(sink);
+            string more = sink == Audio.CableSink ? "\n\nThis is the cable the \"Virtual mic\" output uses: it is made again the next time that output needs it." : "";
+            if (!await Ui.Confirm(this, "Delete cable", "Delete \"" + label + "\"? Apps using \"" + label + "-Microphone\" go back to another microphone." + more, "Delete", "Cancel")) return;
+            Audio.RemoveCable(sink);
+            Say("Deleted \"" + label + "\".", Skin.Dim);
+            Fill(true);
+        }
 
         void Say(string text, Color c) { note.Foreground = c.ToBrush(); note.Text = text; }
 
-        void Fill()
+        void Fill(bool force = false)
         {
             var names = Audio.CableNames();
             var live = Audio.CablePairs().Select(o => o.Key.Split('|')[0]).ToList();
-            string key = string.Join("|", names.Select(n => n + (live.Contains(n) ? "+" : "-")));
-            if (key == shown) return;
+            string key = string.Join("|", names.Select(n => n + "=" + Audio.LabelOf(n) + (live.Contains(n) ? "+" : "-")));
+            if (key == shown && !force) return;
             shown = key;
             list.Children.Clear();
             var head = Skin.Label("Virtual cables", null, Skin.FontSize, true);
@@ -66,15 +108,17 @@ namespace AppToMic
             {
                 bool have = live.Contains(name);
                 var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 2, 0, 2), Spacing = 10 };
-                row.Children.Add(Skin.Label((have ? "✓  " : "–  ") + Label(name) + "    " + (have ? "play into \"" + Label(name) + "-Output\", apps record \"" + Label(name) + "-Microphone\"" : "not there (is PipeWire running?)"),
-                    have ? Skin.Good : Skin.Dim));
-                if (name != Audio.CableSink)
-                {
-                    var remove = new Btn("Remove") { MinHeight = 24, Padding = new Thickness(8, 2) };
-                    string n = name;
-                    remove.Click += delegate { Audio.RemoveCable(n); Fill(); };
-                    row.Children.Add(remove);
-                }
+                string label = Audio.LabelOf(name);
+                var text = Skin.Label((have ? "✓  " : "–  ") + label + "    " + (have ? "play into \"" + label + "-Output\", apps record \"" + label + "-Microphone\"" : "not there (is PipeWire running?)"),
+                    have ? Skin.Good : Skin.Dim);
+                text.TextWrapping = TextWrapping.Wrap; text.Width = 300;
+                row.Children.Add(text);
+                string n = name;
+                var rename = new Btn("Rename") { MinHeight = 24, Padding = new Thickness(8, 2) };
+                rename.Click += delegate { Rename(n); };
+                var delete = new Btn("Delete") { MinHeight = 24, Padding = new Thickness(8, 2) };
+                delete.Click += delegate { Delete(n); };
+                row.Children.Add(rename); row.Children.Add(delete);
                 list.Children.Add(row);
             }
         }
