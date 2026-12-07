@@ -1,0 +1,318 @@
+// Main window: toolbar (pages, virtual cables, import/export) + node editor + the Controls page.
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+
+namespace AppToMic
+{
+    class MainWindow : Window
+    {
+        static readonly string GraphPath = Environment.GetEnvironmentVariable("APPTOMIC_GRAPH") ?? Path.Combine(AppPaths.Config, "graph.txt");   // override: for testing only
+
+        readonly Engine engine = new Engine();
+        Graph graph;
+        readonly NodeEditor editor = new NodeEditor();
+        readonly Btn tabNodes = new Btn("Nodes"), tabControls = new Btn("Controls"), cablesBtn = new Btn("Virtual cables"), importBtn = new Btn("Import…"), exportBtn = new Btn("Export…");
+        readonly WrapPanel controlsPage = new WrapPanel { Margin = new Thickness(16) };
+        readonly ScrollViewer controlsScroll = new ScrollViewer { IsVisible = false };
+        readonly TextBlock noControls = Skin.Label("", Skin.Dim);
+        readonly TextBlock status = Skin.Label("");
+        readonly TextBlock help = Skin.Label(
+            "Right-click: add node.   Drag right dot → node: connect.   Drag a value sideways to change it (Shift = fine, double-click = reset).   Del: remove node.", Skin.Dim);
+        readonly DispatcherTimer controlsTick = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+        readonly DispatcherTimer watch = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+        readonly DispatcherTimer saveSoon = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(800) };
+        bool cablesOk;
+
+        public MainWindow()
+        {
+            Ui.Main = this;
+            Title = "App to Mic";
+            Width = 1200; Height = 720; MinWidth = 640; MinHeight = 400;
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            Skin.Apply(this);
+
+            var bar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 6), Spacing = 6 };
+            // two pages: the node canvas, and a simple page with every On/off switch as a big button
+            foreach (var b in new[] { tabNodes, tabControls }) { b.MinWidth = 90; bar.Children.Add(b); }
+            tabNodes.Click += delegate { ShowPage(false); };
+            tabControls.Click += delegate { ShowPage(true); };
+            cablesBtn.Margin = new Thickness(16, 0, 0, 0);
+            cablesBtn.Click += async delegate { await new CablesWindow().ShowDialog(this); };
+            importBtn.Margin = new Thickness(16, 0, 0, 0);
+            importBtn.Click += delegate { ImportLayout(); };
+            exportBtn.Click += delegate { ExportLayout(); };
+            status.Margin = new Thickness(10, 0, 0, 0);
+            bar.Children.Add(cablesBtn); bar.Children.Add(importBtn); bar.Children.Add(exportBtn); bar.Children.Add(status);
+
+            help.Margin = new Thickness(8, 0); help.Height = 26; help.TextTrimming = TextTrimming.CharacterEllipsis;
+            var helpRow = new Border { Height = 26, Child = help };
+            controlsScroll.Content = controlsPage;
+
+            var pages = new Panel();
+            pages.Children.Add(editor); pages.Children.Add(controlsScroll);
+            var root = new DockPanel();
+            DockPanel.SetDock(bar, Dock.Top); DockPanel.SetDock(helpRow, Dock.Bottom);
+            root.Children.Add(bar); root.Children.Add(helpRow); root.Children.Add(pages);
+            Content = root;
+            this.helpRow = helpRow;
+
+            controlsTick.Tick += delegate { if (controlsScroll.IsVisible) RefreshControls(); };
+            controlsTick.Start();
+
+            AppMute.RestoreLeftovers();         // volumes left turned down by a crash
+            AppOutputNode.RestoreLeftovers();   // apps whose mic was left switched to a cable by a crash
+            cablesOk = Audio.EnsureCables();    // the virtual microphone(s): they don't survive a restart of the audio server
+            try { graph = File.Exists(GraphPath) ? Graph.Load(GraphPath) : DefaultGraph(); }
+            catch { graph = DefaultGraph(); }
+            editor.Graph = graph;
+            editor.Changed += delegate { saveSoon.Stop(); saveSoon.Start(); };
+            saveSoon.Tick += delegate { saveSoon.Stop(); Save(); };
+
+            watch.Tick += delegate
+            {
+                if (!Engine.Running) return;
+                foreach (var n in Snapshot()) try { n.Watch(); } catch { }
+            };
+            watch.Start();
+
+            ShowPage(false);
+            StartEngine();   // always running while the window is open
+            Closing += delegate { Save(); engine.Stop(); AppMute.ReleaseAll(); SpeechEngine.Shutdown(); };
+            AppDomain.CurrentDomain.ProcessExit += delegate { AppMute.ReleaseAll(); };
+            AppDomain.CurrentDomain.UnhandledException += delegate { AppMute.ReleaseAll(); };
+        }
+
+        readonly Border helpRow;
+
+        List<Node> Snapshot() { lock (graph.Lock) return graph.Nodes.ToList(); }
+
+        // ---------------------------------------------------------------- Controls page
+        public void ShowControlsPage() { ShowPage(true); }
+
+        void ShowPage(bool controls)
+        {
+            editor.IsVisible = !controls; helpRow.IsVisible = !controls; controlsScroll.IsVisible = controls;
+            tabNodes.SetColors(controls ? Skin.Raised : Skin.Accent, controls ? Skin.Raised2 : Skin.Accent);
+            tabControls.SetColors(controls ? Skin.Accent : Skin.Raised, controls ? Skin.Accent : Skin.Raised2);
+            if (controls) RefreshControls(); else editor.Focus();
+        }
+
+        // One big button per On/off node and a box per Text input. Something whose green "on" input comes straight
+        // from an On/off switch is shown directly below that switch (indented); anything switched off is hidden.
+        // Rebuilt when that layout changes, recoloured otherwise.
+        string shownKey = null;
+        readonly List<Btn> switchButtons = new List<Btn>();
+        readonly List<ComboBox> langBoxes = new List<ComboBox>();
+
+        void RefreshControls()
+        {
+            var nodes = Snapshot();
+            List<Link> links; lock (graph.Lock) links = graph.Links.ToList();
+            Func<Node, bool> controllable = n => n is OnOffNode || n is TextInNode || n is LanguageNode;
+            Func<Node, int> kindOrder = n => n is OnOffNode ? 0 : n is LanguageNode ? 1 : 2;   // switches, then languages, then text
+            // the On/off switch wired into a node's green input, if any
+            Func<Node, Node> parentOf = n => links.Where(l => l.To == n && l.Port == 3 && l.From is OnOffNode).Select(l => l.From).FirstOrDefault();
+            Func<Node, List<Node>> childrenOf = p => nodes.Where(n => controllable(n) && n.Enabled && parentOf(n) == p)
+                                                          .OrderBy(kindOrder).ThenBy(n => n.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
+            var roots = nodes.Where(n => controllable(n) && n.Enabled && parentOf(n) == null)
+                             .OrderBy(kindOrder).ThenBy(n => n.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
+
+            // layout key: every shown item with its depth
+            var sb = new System.Text.StringBuilder();
+            Action<Node, int> walk = null;
+            walk = (n, depth) => { sb.Append(n.Id).Append(':').Append(depth).Append(':').Append(n.Title).Append('|'); foreach (var c in childrenOf(n)) walk(c, depth + 1); };
+            foreach (var r in roots) walk(r, 0);
+            string key = sb.ToString();
+
+            if (key != shownKey)
+            {
+                shownKey = key;
+                switchButtons.Clear(); langBoxes.Clear();
+                controlsPage.Children.Clear();
+                if (roots.Count == 0)
+                {
+                    noControls.Text = "Nothing here yet. In Nodes, add Logic → On/off, Speech → Language or Inputs → Text input; right-click → Rename… to name it.";
+                    controlsPage.Children.Add(noControls);
+                }
+                foreach (var r in roots)
+                {
+                    // each top-level item gets a column; whatever it switches is stacked below it
+                    var column = new StackPanel { Margin = new Thickness(4) };
+                    Action<Node, int> add = null;
+                    add = (n, depth) =>
+                    {
+                        var ctl = MakeControl(n);
+                        ctl.Margin = new Thickness(8 + depth * 24, depth == 0 ? 8 : 2, 8, 6);
+                        ctl.HorizontalAlignment = HorizontalAlignment.Left;
+                        column.Children.Add(ctl);
+                        foreach (var c in childrenOf(n)) add(c, depth + 1);
+                    };
+                    add(r, 0);
+                    controlsPage.Children.Add(column);
+                }
+            }
+            foreach (var b in switchButtons) PaintSwitch(b);
+            foreach (var c in langBoxes) SyncLanguage(c);
+        }
+
+        void SaveSoon() { saveSoon.Stop(); saveSoon.Start(); }
+
+        // follow changes made in the node editor
+        static void SyncLanguage(ComboBox c)
+        {
+            if (c.IsDropDownOpen) return;
+            var p = ((Node)c.Tag).Params[0];
+            var items = (List<Option>)c.ItemsSource;
+            for (int i = 0; i < items.Count; i++)
+                if (items[i].Key == p.Key) { if (c.SelectedIndex != i) c.SelectedIndex = i; return; }
+        }
+
+        // Language: name and a list to pick from
+        Control MakeLanguage(Node node)
+        {
+            var p = node.Params[0];
+            var box = new StackPanel { Width = 260, Height = 84 };
+            var title = Skin.Label(node.Title, null, 14.7);
+            title.Margin = new Thickness(2, 2, 2, 4);
+            var list = new ComboBox { Width = 240, MaxDropDownHeight = 420, FontSize = 13.3, Margin = new Thickness(2, 4, 2, 2), Tag = node, ItemsSource = p.Options() };
+            SyncLanguage(list);
+            list.SelectionChanged += delegate
+            {
+                var o = list.SelectedItem as Option;
+                if (o == null || o.Key == p.Key) return;
+                p.Key = o.Key; p.Label = o.Label;
+                if (p.OnChanged != null) p.OnChanged();
+                SaveSoon();
+            };
+            langBoxes.Add(list);
+            box.Children.Add(title); box.Children.Add(list);
+            return box;
+        }
+
+        Control MakeControl(Node n)
+        {
+            if (n is LanguageNode) return MakeLanguage(n);
+            var sw = n as OnOffNode;
+            if (sw != null)
+            {
+                var text = new TextBlock { TextAlignment = TextAlignment.Center, FontSize = 14.7 };
+                var b = new Btn { Width = 220, Height = 84, Tag = sw, Content = text };
+                b.Click += delegate
+                {
+                    sw.Params[0].On = !sw.Params[0].On;
+                    SaveSoon();
+                    PaintSwitch(b);
+                };
+                switchButtons.Add(b);
+                return b;
+            }
+            // Text input: name, a text box and Send (Enter sends too)
+            var node = n;
+            var box = new StackPanel { Width = 452, Height = 84 };
+            var title = Skin.Label(node.Title, null, 14.7);
+            title.Margin = new Thickness(2, 2, 2, 4);
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            var input = new TextBox { Width = 360, Text = node.Params[0].Key, Margin = new Thickness(2, 4, 6, 2), FontSize = Skin.FontSize };
+            var send = new Btn("Send") { MinWidth = 70 };
+            Action go = () =>
+            {
+                node.Params[0].Key = input.Text ?? "";
+                if (node.Params[0].OnChanged != null) node.Params[0].OnChanged();
+                SaveSoon();
+            };
+            send.Click += delegate { go(); };
+            input.KeyDown += (s, e) => { if (e.Key == Key.Enter) { e.Handled = true; go(); } };
+            row.Children.Add(input); row.Children.Add(send);
+            box.Children.Add(title); box.Children.Add(row);
+            return box;
+        }
+
+        static readonly Color SwitchOn = Color.FromRgb(40, 130, 70), SwitchOnHover = Color.FromRgb(50, 150, 80);
+
+        static void PaintSwitch(Btn b)
+        {
+            var n = (OnOffNode)b.Tag;
+            bool on = n.Params[0].On;
+            string text = n.Title + "\n" + (on ? "ON" : "OFF");
+            var tb = (TextBlock)b.Content;
+            if (tb.Text != text) tb.Text = text;
+            b.SetColors(on ? SwitchOn : Skin.Raised, on ? SwitchOnHover : Skin.Raised2);
+        }
+
+        static Graph DefaultGraph()
+        {
+            var g = new Graph();
+            Func<string, float, float, Node> add = (type, x, y) => { var n = NodeTypes.Create(type); n.X = x; n.Y = y; g.Add(n); return n; };
+            var mic = add("mic", 0, 0);
+            var dn = add("denoise", 270, 0);
+            var comp = add("comp", 540, 0);
+            var app = add("app", 0, 300);
+            var vol = add("gain", 270, 300);
+            var outp = add("out", 830, 150);
+            g.Connect(mic, dn); g.Connect(dn, comp); g.Connect(comp, outp);
+            g.Connect(app, vol); g.Connect(vol, outp);
+            return g;
+        }
+
+        void Save() { try { graph.Save(GraphPath); } catch { } }
+
+        // ---------------------------------------------------------------- import / export
+        async void ExportLayout()
+        {
+            string path = await Ui.PickSave(this, "Export layout", "My layout.atm", "atm", "App to Mic layout");
+            if (path == null) return;
+            try { graph.Save(path); SetStatus("Exported to " + Path.GetFileName(path), Skin.Good); }
+            catch (Exception e) { SetStatus("Export failed: " + e.Message, Skin.Bad); }
+        }
+
+        async void ImportLayout()
+        {
+            string path = await Ui.PickOpen(this, "Import layout", "App to Mic layout", "*.atm");
+            if (path == null) return;
+            Graph loaded;
+            try
+            {
+                loaded = Graph.Load(path);
+                if (loaded.Nodes.Count == 0) throw new Exception("no nodes in that file");
+            }
+            catch (Exception e) { SetStatus("Import failed: " + e.Message, Skin.Bad); return; }
+            bool yes = await Ui.Confirm(this, "Import layout", "Replace your current layout with \"" + Path.GetFileNameWithoutExtension(path) + "\" (" + loaded.Nodes.Count + " nodes)?\n\nExport first if you want to keep the current one.");
+            if (!yes) return;
+            ApplyLayout(loaded, Path.GetFileName(path));
+        }
+
+        void ApplyLayout(Graph loaded, string name)
+        {
+            engine.Stop();                 // closes devices and gives apps their normal mic/volume back
+            graph = loaded;
+            editor.Graph = graph;
+            shownKey = null;
+            engine.Start(graph);
+            Save();
+            editor.Invalidate();
+            if (controlsScroll.IsVisible) RefreshControls();
+            SetStatus("Imported " + name, Skin.Good);
+        }
+
+        void StartEngine()
+        {
+            engine.Start(graph);
+            if (!cablesOk) SetStatus("Couldn't create the virtual microphone. Is PipeWire (with pipewire-pulse) running?", Skin.Bad);
+            else SetStatus("Running. Changes apply live.", Skin.Good);
+        }
+
+        void SetStatus(string text, Color color)
+        {
+            if (!Dispatcher.UIThread.CheckAccess()) { Ui.Post(() => SetStatus(text, color)); return; }
+            status.Foreground = color.ToBrush(); status.Text = text;
+        }
+    }
+}

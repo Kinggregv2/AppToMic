@@ -1,0 +1,10 @@
+# build output
+*.exe
+*.pdb
+
+# speech engine: installed by engine\setup.ps1 (several GB, not source)
+engine/python/
+engine/models/
+engine/downloads/
+__pycache__/
+*.pyc

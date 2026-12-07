@@ -1,0 +1,127 @@
+// Dark theme. The app is always dark.
+//
+// The UI code refers to "SystemColors.X". This class has the same name inside the AppToMic namespace,
+// so those references resolve here and get dark colors instead of Windows' light system colors.
+// Regular WinForms controls, title bars and menus are darkened by Theme below.
+using System;
+using System.Drawing;
+using System.Runtime.InteropServices;
+using System.Windows.Forms;
+
+namespace AppToMic
+{
+    static class SystemColors
+    {
+        public static Color AppWorkspace { get { return Theme.Canvas; } }       // node canvas
+        public static Color Window { get { return Theme.Panel; } }              // node body, text boxes
+        public static Color Control { get { return Theme.Raised; } }            // node header, parameter rows, buttons
+        public static Color ControlLight { get { return Theme.Raised2; } }      // meter background
+        public static Color ControlLightLight { get { return Theme.Hint; } }    // hints on the canvas
+        public static Color ControlDark { get { return Theme.Border; } }        // borders
+        public static Color ControlText { get { return Theme.Text; } }
+        public static Color GrayText { get { return Theme.Dim; } }
+        public static Color Highlight { get { return Theme.Accent; } }
+        public static Color HighlightText { get { return Color.White; } }
+        public static Color GradientInactiveCaption { get { return Theme.Fill; } }   // value bars, toggles that are on
+    }
+
+    static class Theme
+    {
+        public static readonly Color Canvas = Color.FromArgb(24, 24, 28);
+        public static readonly Color Back = Color.FromArgb(32, 32, 36);
+        public static readonly Color Panel = Color.FromArgb(40, 40, 46);
+        public static readonly Color Raised = Color.FromArgb(52, 52, 60);
+        public static readonly Color Raised2 = Color.FromArgb(62, 62, 70);
+        public static readonly Color Border = Color.FromArgb(78, 78, 88);
+        public static readonly Color Text = Color.FromArgb(230, 230, 234);
+        public static readonly Color Dim = Color.FromArgb(150, 150, 160);
+        public static readonly Color Hint = Color.FromArgb(110, 110, 120);
+        public static readonly Color Accent = Color.FromArgb(61, 123, 224);
+        public static readonly Color Fill = Color.FromArgb(44, 70, 108);
+        public static readonly Color Good = Color.FromArgb(110, 200, 120);
+        public static readonly Color Bad = Color.FromArgb(240, 100, 100);
+        public static readonly Color Warn = Color.FromArgb(235, 170, 70);
+
+        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
+
+        public static void Init()
+        {
+            ToolStripManager.Renderer = new DarkRenderer();
+        }
+
+        // Darken a form and everything on it (including controls added later), plus its title bar.
+        public static void Apply(Form f)
+        {
+            f.BackColor = Back; f.ForeColor = Text;
+            f.HandleCreated += delegate { DarkTitle(f.Handle); };
+            if (f.IsHandleCreated) DarkTitle(f.Handle);
+            Style(f);
+        }
+
+        static void DarkTitle(IntPtr h)
+        {
+            int on = 1;
+            try { if (DwmSetWindowAttribute(h, 20, ref on, 4) != 0) DwmSetWindowAttribute(h, 19, ref on, 4); } catch { }
+        }
+
+        static void Style(Control c)
+        {
+            var b = c as Button;
+            if (b != null)
+            {
+                b.FlatStyle = FlatStyle.Flat; b.BackColor = Raised; b.ForeColor = Text;
+                b.FlatAppearance.BorderColor = Border;
+                b.FlatAppearance.MouseOverBackColor = Raised2;
+                b.FlatAppearance.MouseDownBackColor = Accent;
+            }
+            else if (c is TextBox) { c.BackColor = Panel; c.ForeColor = Text; ((TextBox)c).BorderStyle = BorderStyle.FixedSingle; }
+            else if (c is NodeEditor) { }
+            else if (c is Label) { if (c.BackColor != Color.Transparent) c.BackColor = Back; }
+            else if (!(c is Form)) { c.BackColor = Back; c.ForeColor = Text; }
+            foreach (Control k in c.Controls) Style(k);
+            c.ControlAdded += (s, e) => Style(e.Control);
+        }
+
+        class DarkRenderer : ToolStripProfessionalRenderer
+        {
+            public DarkRenderer() : base(new DarkTable()) { RoundedEdges = false; }
+            protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+            {
+                e.TextColor = e.Item.Enabled ? Text : Dim;
+                base.OnRenderItemText(e);
+            }
+            protected override void OnRenderArrow(ToolStripArrowRenderEventArgs e)
+            {
+                e.ArrowColor = Text;
+                base.OnRenderArrow(e);
+            }
+            protected override void OnRenderItemCheck(ToolStripItemImageRenderEventArgs e)
+            {
+                var r = e.ImageRectangle;
+                using (var br = new SolidBrush(Accent)) e.Graphics.FillRectangle(br, r);
+                using (var p = new Pen(Color.White, 2))
+                    e.Graphics.DrawLines(p, new[] { new Point(r.Left + 3, r.Top + r.Height / 2), new Point(r.Left + r.Width / 2 - 1, r.Bottom - 4), new Point(r.Right - 3, r.Top + 3) });
+            }
+        }
+
+        class DarkTable : ProfessionalColorTable
+        {
+            public override Color ToolStripDropDownBackground { get { return Panel; } }
+            public override Color ImageMarginGradientBegin { get { return Panel; } }
+            public override Color ImageMarginGradientMiddle { get { return Panel; } }
+            public override Color ImageMarginGradientEnd { get { return Panel; } }
+            public override Color MenuBorder { get { return Border; } }
+            public override Color MenuItemBorder { get { return Accent; } }
+            public override Color MenuItemSelected { get { return Raised2; } }
+            public override Color MenuItemSelectedGradientBegin { get { return Raised2; } }
+            public override Color MenuItemSelectedGradientEnd { get { return Raised2; } }
+            public override Color MenuItemPressedGradientBegin { get { return Raised; } }
+            public override Color MenuItemPressedGradientEnd { get { return Raised; } }
+            public override Color SeparatorDark { get { return Border; } }
+            public override Color SeparatorLight { get { return Panel; } }
+            public override Color CheckBackground { get { return Accent; } }
+            public override Color CheckSelectedBackground { get { return Accent; } }
+            public override Color CheckPressedBackground { get { return Accent; } }
+        }
+    }
+}

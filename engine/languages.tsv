@@ -1,0 +1,125 @@
+# key(NLLB code)	name	whisper code (blank = speech-to-text not available)	voice source: piper:<lang> = Piper voice, kokoro:<id> = Kokoro, mms:<iso639-3> = Meta MMS, ~ = closest related voice, none = no offline voice exists
+eng_Latn	English	en	piper:en
+zho_Hans	Chinese (Mandarin, simplified)	zh	piper:zh
+zho_Hant	Chinese (Mandarin, traditional)	zh	piper:zh
+yue_Hant	Cantonese	yue	piper:zh~
+hin_Deva	Hindi	hi	piper:hi
+spa_Latn	Spanish	es	piper:es
+fra_Latn	French	fr	piper:fr
+arb_Arab	Arabic	ar	piper:ar
+ben_Beng	Bengali	bn	mms:ben
+por_Latn	Portuguese	pt	piper:pt
+rus_Cyrl	Russian	ru	piper:ru
+urd_Arab	Urdu	ur	piper:ur
+ind_Latn	Indonesian	id	piper:id
+deu_Latn	German	de	piper:de
+jpn_Jpan	Japanese	ja	kokoro:j
+mar_Deva	Marathi	mr	mms:mar
+tel_Telu	Telugu	te	mms:tel
+tur_Latn	Turkish	tr	piper:tr
+tam_Taml	Tamil	ta	mms:tam
+vie_Latn	Vietnamese	vi	piper:vi
+tgl_Latn	Tagalog / Filipino	tl	mms:tgl
+kor_Hang	Korean	ko	mms:kor
+pes_Arab	Persian	fa	piper:fa
+hau_Latn	Hausa	ha	mms:hau
+arz_Arab	Arabic (Egyptian)	ar	piper:ar~
+swh_Latn	Swahili	sw	piper:sw
+jav_Latn	Javanese	jw	mms:jav
+ita_Latn	Italian	it	piper:it
+pan_Guru	Punjabi (Gurmukhi)	pa	mms:pan
+pnb_Arab	Punjabi (Shahmukhi)		piper:ur~
+guj_Gujr	Gujarati	gu	mms:guj
+tha_Thai	Thai	th	mms:tha
+kan_Knda	Kannada	kn	mms:kan
+amh_Ethi	Amharic	am	mms:amh
+bho_Deva	Bhojpuri		piper:hi~
+yor_Latn	Yoruba	yo	mms:yor
+mya_Mymr	Burmese	my	mms:mya
+ory_Orya	Odia		mms:ory
+mal_Mlym	Malayalam	ml	piper:ml
+pol_Latn	Polish	pl	piper:pl
+ukr_Cyrl	Ukrainian	uk	piper:uk
+uzn_Latn	Uzbek	uz	none
+snd_Arab	Sindhi	sd	piper:ur~
+mai_Deva	Maithili		mms:mai
+ron_Latn	Romanian	ro	piper:ro
+nld_Latn	Dutch	nl	piper:nl
+ibo_Latn	Igbo		none
+gaz_Latn	Oromo		mms:orm
+azj_Latn	Azerbaijani	az	mms:azj-script_latin
+pbt_Arab	Pashto	ps	piper:fa~
+zsm_Latn	Malay	ms	mms:zlm
+sun_Latn	Sundanese	su	mms:sun
+kmr_Latn	Kurdish (Kurmanji)		piper:ku
+ckb_Arab	Kurdish (Sorani)		piper:fa~
+npi_Deva	Nepali	ne	piper:ne
+sin_Sinh	Sinhala	si	none
+khm_Khmr	Khmer	km	mms:khm
+tuk_Latn	Turkmen	tk	mms:tuk-script_latin
+som_Latn	Somali	so	mms:som
+asm_Beng	Assamese	as	mms:asm
+mag_Deva	Magahi		mms:mag
+hne_Deva	Chhattisgarhi		mms:hne
+hun_Latn	Hungarian	hu	piper:hu
+ell_Grek	Greek	el	piper:el
+ces_Latn	Czech	cs	piper:cs
+swe_Latn	Swedish	sv	piper:sv
+kaz_Cyrl	Kazakh	kk	piper:kk
+bel_Cyrl	Belarusian	be	piper:ru~
+srp_Cyrl	Serbian	sr	piper:sr
+hrv_Latn	Croatian	hr	piper:sr~
+bul_Cyrl	Bulgarian	bg	mms:bul
+hat_Latn	Haitian Creole	ht	mms:hat
+zul_Latn	Zulu		none
+xho_Latn	Xhosa		none
+kin_Latn	Kinyarwanda		mms:kin
+nya_Latn	Chichewa		mms:nya
+sna_Latn	Shona	sn	mms:sna
+twi_Latn	Twi (Akan)		mms:aka
+fuv_Latn	Fula		mms:ful
+uig_Arab	Uyghur		mms:uig-script_arabic
+tir_Ethi	Tigrinya		mms:tir
+plt_Latn	Malagasy	mg	mms:mlg
+heb_Hebr	Hebrew	he	mms:heb
+cat_Latn	Catalan	ca	piper:ca
+dan_Latn	Danish	da	piper:da
+fin_Latn	Finnish	fi	piper:fi
+slk_Latn	Slovak	sk	piper:sk
+nob_Latn	Norwegian	no	piper:no
+tgk_Cyrl	Tajik	tg	mms:tgk
+kir_Cyrl	Kyrgyz		mms:kir
+tat_Cyrl	Tatar	tt	mms:tat
+kat_Geor	Georgian	ka	piper:ka
+lao_Laoo	Lao	lo	mms:lao
+hye_Armn	Armenian	hy	none
+als_Latn	Albanian	sq	piper:sq
+lin_Latn	Lingala	ln	none
+tsn_Latn	Tswana		none
+sot_Latn	Sesotho		none
+nso_Latn	Northern Sotho		none
+mos_Latn	Mossi		mms:mos
+wol_Latn	Wolof		none
+luo_Latn	Luo		none
+kik_Latn	Kikuyu		mms:kik
+bem_Latn	Bemba		mms:bem
+run_Latn	Kirundi		mms:run
+ewe_Latn	Ewe		mms:ewe
+kas_Arab	Kashmiri		piper:ur~
+sat_Olck	Santali		none
+min_Latn	Minangkabau		mms:min
+bjn_Latn	Banjar		piper:id~
+ceb_Latn	Cebuano		mms:ceb
+ilo_Latn	Ilocano		mms:ilo
+war_Latn	Waray		mms:war
+lit_Latn	Lithuanian	lt	none
+lvs_Latn	Latvian	lv	piper:lv
+slv_Latn	Slovenian	sl	piper:sl
+est_Latn	Estonian	et	none
+mkd_Cyrl	Macedonian	mk	mms:bul~
+bos_Latn	Bosnian	bs	piper:sr~
+isl_Latn	Icelandic	is	piper:is
+glg_Latn	Galician	gl	piper:es~
+eus_Latn	Basque	eu	piper:eu
+cym_Latn	Welsh	cy	piper:cy
+khk_Cyrl	Mongolian	mn	mms:mon

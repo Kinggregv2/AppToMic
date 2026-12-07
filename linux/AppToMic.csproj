@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>AppToMic</AssemblyName>
+    <RootNamespace>AppToMic</RootNamespace>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <TieredPGO>true</TieredPGO>
+    <ServerGarbageCollector>false</ServerGarbageCollector>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+    <!-- the sources were written for C# 5: plenty of fields are assigned only through reflection-free patterns the analyzer dislikes -->
+    <NoWarn>$(NoWarn);CS0649;CS0169;CS0414;CS0420</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
+  </ItemGroup>
+
+  <!-- the speech engine is the same server.py the Windows build uses; setup.sh installs it for Linux -->
+  <ItemGroup>
+    <Content Include="..\engine\server.py" Link="engine\server.py" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\engine\languages.tsv" Link="engine\languages.tsv" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="engine\setup.sh" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

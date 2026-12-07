@@ -1,0 +1,413 @@
+// Main window: toolbar (start/stop, VB-CABLE install) + node editor.
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Drawing;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Net;
+using System.Runtime.InteropServices;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Windows.Forms;
+
+namespace AppToMic
+{
+    class MainForm : Form
+    {
+        static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AppToMic");
+        static readonly string GraphPath = Environment.GetEnvironmentVariable("APPTOMIC_GRAPH") ?? Path.Combine(Dir, "graph.txt");   // override: for testing only
+
+        readonly Engine engine = new Engine();
+        Graph graph;
+        readonly NodeEditor editor = new NodeEditor();
+        readonly Button installBtn = new Button(), tabNodes = new Button(), tabControls = new Button(), cablesBtn = new Button(), importBtn = new Button(), exportBtn = new Button();
+        readonly FlowLayoutPanel controlsPage = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(16), Visible = false };
+        readonly Label noControls = new Label { AutoSize = true, Margin = new Padding(4) };
+        readonly System.Windows.Forms.Timer controlsTick = new System.Windows.Forms.Timer { Interval = 250 };
+        Label help;
+        readonly Label status = new Label();
+        readonly System.Windows.Forms.Timer watch = new System.Windows.Forms.Timer { Interval = 2000 };
+        readonly System.Windows.Forms.Timer saveSoon = new System.Windows.Forms.Timer { Interval = 800 };
+
+        public MainForm()
+        {
+            Text = "App to Mic";
+            Font = new Font("Segoe UI", 9.5f);
+            Size = new Size(1200, 720);
+            MinimumSize = new Size(640, 400);
+            StartPosition = FormStartPosition.CenterScreen;
+            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+
+            var bar = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(8, 6, 8, 6), WrapContents = false };
+            // two pages: the node canvas, and a simple page with every On/off switch as a big button
+            tabNodes.Text = "Nodes"; tabControls.Text = "Controls";
+            foreach (var b in new[] { tabNodes, tabControls }) { b.AutoSize = true; b.MinimumSize = new Size(90, 30); bar.Controls.Add(b); }
+            tabNodes.Click += delegate { ShowPage(false); };
+            tabControls.Click += delegate { ShowPage(true); };
+            installBtn.Text = "Install virtual mic"; installBtn.AutoSize = true; installBtn.MinimumSize = new Size(0, 30);
+            installBtn.Click += delegate { InstallCable(); };
+            status.AutoSize = true; status.Margin = new Padding(10, 9, 3, 3);
+            cablesBtn.Text = "Virtual cables"; cablesBtn.AutoSize = true; cablesBtn.MinimumSize = new Size(0, 30); cablesBtn.Margin = new Padding(16, 3, 3, 3);
+            cablesBtn.Click += delegate { using (var w = new CablesWindow(InstallCable)) w.ShowDialog(this); };
+            importBtn.Text = "Import…"; exportBtn.Text = "Export…";
+            foreach (var b in new[] { importBtn, exportBtn }) { b.AutoSize = true; b.MinimumSize = new Size(0, 30); }
+            importBtn.Margin = new Padding(16, 3, 3, 3);
+            importBtn.Click += delegate { ImportLayout(); };
+            exportBtn.Click += delegate { ExportLayout(); };
+            bar.Controls.Add(cablesBtn); bar.Controls.Add(importBtn); bar.Controls.Add(exportBtn); bar.Controls.Add(installBtn); bar.Controls.Add(status);
+
+            help = new Label
+            {
+                Dock = DockStyle.Bottom, AutoSize = false, Height = 26, Padding = new Padding(8, 0, 8, 0),
+                TextAlign = ContentAlignment.MiddleLeft, ForeColor = SystemColors.GrayText,
+                Text = "Right-click: add node.   Drag right dot → node: connect.   Drag a value sideways to change it (Shift = fine, double-click = reset).   Del: remove node."
+            };
+
+            editor.Dock = DockStyle.Fill;
+            Controls.Add(editor); Controls.Add(controlsPage); Controls.Add(help); Controls.Add(bar);
+            controlsTick.Tick += delegate { if (controlsPage.Visible) RefreshControls(); };
+            controlsTick.Start();
+
+            AppMute.RestoreLeftovers();   // volumes left turned down by a crash
+            AppOutputNode.RestoreLeftovers();   // apps whose mic was left switched to a cable by a crash
+            try { graph = File.Exists(GraphPath) ? Graph.Load(GraphPath) : DefaultGraph(); }
+            catch { graph = DefaultGraph(); }
+            editor.Graph = graph;
+            editor.Changed += delegate { saveSoon.Stop(); saveSoon.Start(); };
+            saveSoon.Tick += delegate { saveSoon.Stop(); Save(); };
+
+            watch.Tick += delegate
+            {
+                if (!Engine.Running) return;
+                foreach (var n in Snapshot()) n.Watch();
+            };
+            watch.Start();
+
+            Theme.Apply(this);
+            ShowPage(false);
+            UpdateCable();
+            StartEngine();   // always running while the window is open
+            FormClosing += delegate { Save(); engine.Stop(); AppMute.ReleaseAll(); SpeechEngine.Shutdown(); };
+            AppDomain.CurrentDomain.ProcessExit += delegate { AppMute.ReleaseAll(); };
+            AppDomain.CurrentDomain.UnhandledException += delegate { AppMute.ReleaseAll(); };
+        }
+
+        System.Collections.Generic.List<Node> Snapshot() { lock (graph.Lock) return graph.Nodes.ToList(); }
+
+        // ---------------------------------------------------------------- Controls page
+        void ShowPage(bool controls)
+        {
+            editor.Visible = !controls; help.Visible = !controls; controlsPage.Visible = controls;
+            tabNodes.BackColor = controls ? Theme.Raised : Theme.Accent;
+            tabControls.BackColor = controls ? Theme.Accent : Theme.Raised;
+            if (controls) { RefreshControls(); controlsPage.Focus(); } else editor.Focus();
+        }
+
+        // One big button per On/off node and a box per Text input. Something whose green "on" input comes straight
+        // from an On/off switch is shown directly below that switch (indented); anything switched off is hidden.
+        // Rebuilt when that layout changes, recoloured otherwise.
+        string shownKey = null;
+        readonly List<Button> switchButtons = new List<Button>();
+
+        void RefreshControls()
+        {
+            var nodes = Snapshot();
+            List<Link> links; lock (graph.Lock) links = graph.Links.ToList();
+            Func<Node, bool> controllable = n => n is OnOffNode || n is TextInNode || n is LanguageNode;
+            Func<Node, int> kindOrder = n => n is OnOffNode ? 0 : n is LanguageNode ? 1 : 2;   // switches, then languages, then text
+            // the On/off switch wired into a node's green input, if any
+            Func<Node, Node> parentOf = n => links.Where(l => l.To == n && l.Port == 3 && l.From is OnOffNode).Select(l => l.From).FirstOrDefault();
+            Func<Node, List<Node>> childrenOf = p => nodes.Where(n => controllable(n) && n.Enabled && parentOf(n) == p)
+                                                          .OrderBy(kindOrder).ThenBy(n => n.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
+            var roots = nodes.Where(n => controllable(n) && n.Enabled && parentOf(n) == null)
+                             .OrderBy(kindOrder).ThenBy(n => n.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
+
+            // layout key: every shown item with its depth
+            var sb = new System.Text.StringBuilder();
+            Action<Node, int> walk = null;
+            walk = (n, depth) => { sb.Append(n.Id).Append(':').Append(depth).Append(':').Append(n.Title).Append('|'); foreach (var c in childrenOf(n)) walk(c, depth + 1); };
+            foreach (var r in roots) walk(r, 0);
+            string key = sb.ToString();
+
+            if (key != shownKey)
+            {
+                shownKey = key;
+                controlsPage.SuspendLayout();
+                switchButtons.Clear(); langBoxes.Clear();
+                foreach (Control c in controlsPage.Controls.Cast<Control>().ToList()) { controlsPage.Controls.Remove(c); if (c != noControls) c.Dispose(); }
+                if (roots.Count == 0)
+                {
+                    noControls.Text = "Nothing here yet. In Nodes, add Logic → On/off, Speech → Language or Inputs → Text input; right-click → Rename… to name it.";
+                    noControls.ForeColor = SystemColors.GrayText;
+                    controlsPage.Controls.Add(noControls);
+                }
+                foreach (var r in roots)
+                {
+                    // each top-level item gets a column; whatever it switches is stacked below it
+                    var column = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, Margin = new Padding(4) };
+                    Action<Node, int> add = null;
+                    add = (n, depth) =>
+                    {
+                        var ctl = MakeControl(n);
+                        ctl.Margin = new Padding(8 + depth * 24, depth == 0 ? 8 : 2, 8, 6);
+                        column.Controls.Add(ctl);
+                        foreach (var c in childrenOf(n)) add(c, depth + 1);
+                    };
+                    add(r, 0);
+                    controlsPage.Controls.Add(column);
+                }
+                controlsPage.ResumeLayout();
+            }
+            foreach (var b in switchButtons) PaintSwitch(b);
+            foreach (var c in langBoxes) SyncLanguage(c);
+        }
+
+        readonly List<ComboBox> langBoxes = new List<ComboBox>();
+
+        // follow changes made in the node editor
+        static void SyncLanguage(ComboBox c)
+        {
+            if (c.DroppedDown || c.Focused && c.Capture) return;
+            var p = ((Node)c.Tag).Params[0];
+            for (int i = 0; i < c.Items.Count; i++)
+                if (((Option)c.Items[i]).Key == p.Key) { if (c.SelectedIndex != i) c.SelectedIndex = i; return; }
+        }
+
+        // Language: name and a list to pick from
+        Control MakeLanguage(Node node)
+        {
+            var p = node.Params[0];
+            var box = new FlowLayoutPanel { Size = new Size(260, 84), FlowDirection = FlowDirection.TopDown, WrapContents = false };
+            var title = new Label { Text = node.Title, AutoSize = true, Font = new Font(Font.FontFamily, 11f), Margin = new Padding(2, 2, 2, 4) };
+            var list = new ComboBox { Width = 240, DropDownStyle = ComboBoxStyle.DropDownList, MaxDropDownItems = 20,
+                                      FlatStyle = FlatStyle.Flat, BackColor = Theme.Raised, ForeColor = Theme.Text, Font = new Font(Font.FontFamily, 10f),
+                                      Margin = new Padding(2, 4, 2, 2), Tag = node };
+            foreach (var o in p.Options()) list.Items.Add(o);
+            SyncLanguage(list);
+            list.SelectedIndexChanged += delegate
+            {
+                var o = list.SelectedItem as Option;
+                if (o == null || o.Key == p.Key) return;
+                p.Key = o.Key; p.Label = o.Label;
+                if (p.OnChanged != null) p.OnChanged();
+                saveSoon.Stop(); saveSoon.Start();
+            };
+            langBoxes.Add(list);
+            box.Controls.Add(title); box.Controls.Add(list);
+            return box;
+        }
+
+        Control MakeControl(Node n)
+        {
+            if (n is LanguageNode) return MakeLanguage(n);
+            var sw = n as OnOffNode;
+            if (sw != null)
+            {
+                var b = new Button { Size = new Size(220, 84), Tag = sw, Font = new Font(Font.FontFamily, 11f) };
+                b.Click += delegate
+                {
+                    sw.Params[0].On = !sw.Params[0].On;
+                    saveSoon.Stop(); saveSoon.Start();
+                    PaintSwitch(b);
+                };
+                switchButtons.Add(b);
+                return b;
+            }
+            // Text input: name, a text box and Send (Enter sends too)
+            var node = n;
+            var box = new FlowLayoutPanel { Size = new Size(452, 84), FlowDirection = FlowDirection.TopDown, WrapContents = false };
+            var title = new Label { Text = node.Title, AutoSize = true, Font = new Font(Font.FontFamily, 11f), Margin = new Padding(2, 2, 2, 4) };
+            var row = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };
+            var input = new TextBox { Width = 360, Text = node.Params[0].Key, Margin = new Padding(2, 4, 6, 2) };
+            var send = new Button { Text = "Send", AutoSize = true, MinimumSize = new Size(70, 28) };
+            Action go = () =>
+            {
+                node.Params[0].Key = input.Text;
+                if (node.Params[0].OnChanged != null) node.Params[0].OnChanged();
+                saveSoon.Stop(); saveSoon.Start();
+            };
+            send.Click += delegate { go(); };
+            input.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; go(); } };
+            row.Controls.Add(input); row.Controls.Add(send);
+            box.Controls.Add(title); box.Controls.Add(row);
+            return box;
+        }
+        static void PaintSwitch(Button b)
+        {
+            var n = (OnOffNode)b.Tag;
+            bool on = n.Params[0].On;
+            string text = n.Title + "\n" + (on ? "ON" : "OFF");
+            if (b.Text != text) b.Text = text;
+            var back = on ? Color.FromArgb(40, 130, 70) : Theme.Raised;
+            if (b.BackColor != back) { b.BackColor = back; b.FlatAppearance.MouseOverBackColor = on ? Color.FromArgb(50, 150, 80) : Theme.Raised2; }
+        }
+
+        static Graph DefaultGraph()
+        {
+            var g = new Graph();
+            Func<string, float, float, Node> add = (type, x, y) => { var n = NodeTypes.Create(type); n.X = x; n.Y = y; g.Add(n); return n; };
+            var mic = add("mic", 0, 0);
+            var dn = add("denoise", 270, 0);
+            var comp = add("comp", 540, 0);
+            var app = add("app", 0, 300);
+            var vol = add("gain", 270, 300);
+            var outp = add("out", 830, 150);
+            g.Connect(mic, dn); g.Connect(dn, comp); g.Connect(comp, outp);
+            g.Connect(app, vol); g.Connect(vol, outp);
+            return g;
+        }
+
+        void Save() { try { graph.Save(GraphPath); } catch { } }
+
+        // ---------------------------------------------------------------- import / export
+        const string LayoutFilter = "App to Mic layout (*.atm)|*.atm|All files|*.*";
+
+        void ExportLayout()
+        {
+            using (var d = new SaveFileDialog { Title = "Export layout", Filter = LayoutFilter, FileName = "My layout.atm", DefaultExt = "atm" })
+            {
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                try { graph.Save(d.FileName); SetStatus("Exported to " + Path.GetFileName(d.FileName), Theme.Good); }
+                catch (Exception e) { SetStatus("Export failed: " + e.Message, Theme.Bad); }
+            }
+        }
+
+        void ImportLayout()
+        {
+            string path;
+            using (var d = new OpenFileDialog { Title = "Import layout", Filter = LayoutFilter })
+            {
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                path = d.FileName;
+            }
+            Graph loaded;
+            try
+            {
+                loaded = Graph.Load(path);
+                if (loaded.Nodes.Count == 0) throw new Exception("no nodes in that file");
+            }
+            catch (Exception e) { SetStatus("Import failed: " + e.Message, Theme.Bad); return; }
+            var answer = MessageBox.Show(this, "Replace your current layout with \"" + Path.GetFileNameWithoutExtension(path) + "\" (" + loaded.Nodes.Count + " nodes)?\n\nExport first if you want to keep the current one.",
+                "Import layout", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+            if (answer != DialogResult.Yes) return;
+            ApplyLayout(loaded, Path.GetFileName(path));
+        }
+
+        void ApplyLayout(Graph loaded, string name)
+        {
+            engine.Stop();                 // closes devices and gives apps their normal mic/volume back
+            graph = loaded;
+            editor.Graph = graph;
+            shownKey = null;
+            engine.Start(graph);
+            Save();
+            editor.Invalidate();
+            if (controlsPage.Visible) RefreshControls();
+            SetStatus("Imported " + name, Theme.Good);
+        }
+
+        void StartEngine()
+        {
+            engine.Start(graph);
+            UpdateStatus();
+        }
+
+        void UpdateStatus()
+        {
+            if (Audio.FindCableInput() == null) SetStatus("Click \"Install virtual mic\" first (one-time).", Theme.Bad);
+            else SetStatus("Running. Changes apply live.", Theme.Good);
+        }
+
+        void UpdateCable() { installBtn.Visible = Audio.FindCableInput() == null; }
+
+        void SetStatus(string text, Color color)
+        {
+            if (InvokeRequired) { BeginInvoke((Action)(() => SetStatus(text, color))); return; }
+            status.ForeColor = color; status.Text = text;
+        }
+
+        // ---- one-click VB-CABLE install (official package, downloaded from vb-audio.com)
+        const string FallbackPack = "46";
+
+        void InstallCable()
+        {
+            installBtn.Enabled = false;
+            SetStatus("Downloading VB-CABLE from vb-audio.com…", SystemColors.GrayText);
+            var th = new Thread(() =>
+            {
+                string error = null;
+                try
+                {
+                    ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072; // TLS 1.2
+                    string dir = Path.Combine(Path.GetTempPath(), "AppToMic_VBCABLE_" + Guid.NewGuid().ToString("N"));
+                    Directory.CreateDirectory(dir);
+                    string zip = Path.Combine(dir, "VBCABLE.zip");
+                    using (var wc = new WebClient())
+                    {
+                        string pack = FallbackPack;
+                        try
+                        {
+                            string html = wc.DownloadString("https://vb-audio.com/Cable/");
+                            int best = 0;
+                            foreach (Match m in Regex.Matches(html, @"VBCABLE_Driver_Pack(\d+)\.zip"))
+                                best = Math.Max(best, int.Parse(m.Groups[1].Value));
+                            if (best > 0) pack = best.ToString();
+                        }
+                        catch { }
+                        wc.DownloadFile("https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack" + pack + ".zip", zip);
+                    }
+                    string files = Path.Combine(dir, "files");
+                    ZipFile.ExtractToDirectory(zip, files);
+                    string setup = Directory.GetFiles(files, "VBCABLE_Setup_x64.exe", SearchOption.AllDirectories).FirstOrDefault()
+                                ?? Directory.GetFiles(files, "VBCABLE_Setup*.exe", SearchOption.AllDirectories).FirstOrDefault();
+                    if (setup == null) throw new Exception("the setup program wasn't in the download.");
+                    SetStatus("In the VB-CABLE window, click \"Install Driver\", then close it.", Theme.Warn);
+                    var p = Process.Start(new ProcessStartInfo(setup) { UseShellExecute = true, Verb = "runas", WorkingDirectory = Path.GetDirectoryName(setup) });
+                    if (p != null) p.WaitForExit();
+                }
+                catch (Win32Exception e) { error = e.NativeErrorCode == 1223 ? "Install cancelled." : "Install failed: " + e.Message; }
+                catch (Exception e) { error = "Install failed: " + e.Message; }
+                BeginInvoke((Action)(() => AfterInstall(error)));
+            }) { IsBackground = true };
+            th.Start();
+        }
+
+        void AfterInstall(string error)
+        {
+            installBtn.Enabled = true;
+            if (error != null) { SetStatus(error, Theme.Bad); return; }
+            SetStatus("Waiting for Windows to add the virtual mic…", SystemColors.GrayText);
+            int tries = 0;
+            var poll = new System.Windows.Forms.Timer { Interval = 2000 };
+            poll.Tick += delegate
+            {
+                if (Audio.FindCableInput() != null)
+                {
+                    poll.Dispose(); UpdateCable();
+                    engine.Stop(); engine.Start(graph);   // reopen outputs now that the cable exists
+                    SetStatus("Virtual mic installed. Running.", Theme.Good);
+                }
+                else if (++tries >= 15) { poll.Dispose(); SetStatus("Not showing up yet. Restart your PC to finish installing the driver.", Theme.Warn); }
+            };
+            poll.Start();
+        }
+    }
+
+    static class Program
+    {
+        [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+
+        [STAThread]
+        static void Main()
+        {
+            try { SetProcessDPIAware(); } catch { }
+            Application.EnableVisualStyles();
+            Theme.Init();
+            Application.SetCompatibleTextRenderingDefault(false);
+            Application.Run(new MainForm());
+        }
+    }
+}
