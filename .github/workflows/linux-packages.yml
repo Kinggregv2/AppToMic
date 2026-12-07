@@ -1,0 +1,45 @@
+# Pushing a tag like v1.0.0 builds the Linux packages and publishes them as a release.
+name: Linux packages
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  packages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build .deb, .rpm and .tar.gz
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq rpm
+          bash linux/package.sh "${GITHUB_REF_NAME#v}"
+
+      - name: The .deb installs on Debian
+        run: docker run --rm -v "$PWD/linux/dist:/dist:ro" debian:13 sh -c "apt-get update -qq && apt-get install -y --no-install-recommends /dist/*.deb && test -x /opt/apptomic/AppToMic"
+
+      - name: The .rpm installs on Fedora
+        run: docker run --rm -v "$PWD/linux/dist:/dist:ro" fedora:latest sh -c "dnf install -y --setopt=install_weak_deps=False /dist/*.rpm && test -x /opt/apptomic/AppToMic"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" linux/dist/* \
+            --title "App to Mic ${GITHUB_REF_NAME#v} for Linux" \
+            --notes "Debian 13, Ubuntu 24.04 or newer: \`sudo apt install ./apptomic_${GITHUB_REF_NAME#v}_amd64.deb\`
+
+          Fedora: \`sudo dnf install ./apptomic-${GITHUB_REF_NAME#v}-1.x86_64.rpm\`
+
+          Anything else: unpack the .tar.gz and run \`AppToMic/AppToMic\`. Arch and CachyOS build from the sources.
+
+          Details: [linux/README.md](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/linux/README.md)"
