@@ -1,12 +1,22 @@
 # Pushing a tag like v1.0.1 builds App to Mic for Windows, Arch, Debian and Fedora and publishes a release.
+# Or, on GitHub: Actions → Release → "Run workflow", type the version (like 1.0.2) and run it: the tag is made for you.
 name: Release
 
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release, like 1.0.2'
+        required: true
 
 permissions:
   contents: write
+
+env:
+  # the tag being released: the pushed tag, or v<version> when started with "Run workflow"
+  TAG: ${{ github.event_name == 'workflow_dispatch' && format('v{0}', inputs.version) || github.ref_name }}
 
 jobs:
   linux:
@@ -22,14 +32,14 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq rpm
-          bash linux/package.sh "${GITHUB_REF_NAME#v}"
+          bash linux/package.sh "${TAG#v}"
 
       - name: Build the Arch package (inside Arch, from the .tar.gz)
         run: |
           docker run --rm -v "$PWD:/src" archlinux:latest bash -c "
             pacman -Sy --noconfirm --needed fakeroot binutils debugedit >/dev/null &&
             useradd -m build && chown -R build /src/linux/dist &&
-            su build -c 'bash /src/linux/package.sh ${GITHUB_REF_NAME#v} --arch-only'"
+            su build -c 'bash /src/linux/package.sh ${TAG#v} --arch-only'"
           ls linux/dist/*.pkg.tar.zst
 
       - name: The .deb installs on Debian
@@ -45,8 +55,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          V="${GITHUB_REF_NAME#v}"
-          gh release create "$GITHUB_REF_NAME" linux/dist/* \
+          V="${TAG#v}"
+          gh release create "$TAG" linux/dist/* --target "$GITHUB_SHA" \
             --title "App to Mic $V" \
             --notes "| System | Download | Install |
           | --- | --- | --- |
@@ -56,7 +66,7 @@ jobs:
           | Fedora | \`apptomic-$V-1.x86_64.rpm\` | \`sudo dnf install ./apptomic-$V-1.x86_64.rpm\` |
           | Other Linux | \`AppToMic-$V-linux-x64.tar.gz\` | unpack, run \`AppToMic/AppToMic\` |
 
-          More: [Windows](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/README.md), [Linux](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/linux/README.md)"
+          More: [Windows](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/README.md), [Linux](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/linux/README.md)"
 
   windows:
     needs: linux
@@ -74,9 +84,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if (-not (Test-Path AppToMic.exe)) { throw "AppToMic.exe was not built" }
-          $v = $env:GITHUB_REF_NAME -replace '^v', ''
+          $v = $env:TAG -replace '^v', ''
           New-Item -ItemType Directory zip\AppToMic\engine | Out-Null
           Copy-Item AppToMic.exe, README.md, LICENSE zip\AppToMic\
           Copy-Item engine\server.py, engine\languages.tsv, engine\setup.ps1 zip\AppToMic\engine\
           Compress-Archive -Path zip\AppToMic -DestinationPath "AppToMic-$v-windows-x64.zip"
-          gh release upload $env:GITHUB_REF_NAME "AppToMic-$v-windows-x64.zip"
+          gh release upload $env:TAG "AppToMic-$v-windows-x64.zip"
