@@ -19,7 +19,7 @@ namespace AppToMic
         readonly Engine engine = new Engine();
         Graph graph;
         readonly NodeEditor editor = new NodeEditor();
-        readonly Btn tabNodes = new Btn("Nodes"), tabControls = new Btn("Controls"), cablesBtn = new Btn("Virtual cables"), importBtn = new Btn("Import…"), exportBtn = new Btn("Export…");
+        readonly Btn tabNodes = new Btn("Nodes"), tabControls = new Btn("Controls"), cablesBtn = new Btn("Virtual cables"), speechBtn = new Btn("Speech engine"), importBtn = new Btn("Import…"), exportBtn = new Btn("Export…");
         readonly WrapPanel controlsPage = new WrapPanel { Margin = new Thickness(16) };
         readonly ScrollViewer controlsScroll = new ScrollViewer { IsVisible = false };
         readonly TextBlock noControls = Skin.Label("", Skin.Dim);
@@ -46,11 +46,12 @@ namespace AppToMic
             tabControls.Click += delegate { ShowPage(true); };
             cablesBtn.Margin = new Thickness(16, 0, 0, 0);
             cablesBtn.Click += async delegate { await new CablesWindow().ShowDialog(this); };
+            speechBtn.Click += async delegate { await new SpeechSetupWindow().ShowDialog(this); };
             importBtn.Margin = new Thickness(16, 0, 0, 0);
             importBtn.Click += delegate { ImportLayout(); };
             exportBtn.Click += delegate { ExportLayout(); };
             status.Margin = new Thickness(10, 0, 0, 0);
-            bar.Children.Add(cablesBtn); bar.Children.Add(importBtn); bar.Children.Add(exportBtn); bar.Children.Add(status);
+            bar.Children.Add(cablesBtn); bar.Children.Add(speechBtn); bar.Children.Add(importBtn); bar.Children.Add(exportBtn); bar.Children.Add(status);
 
             help.Margin = new Thickness(8, 0); help.Height = 26; help.TextTrimming = TextTrimming.CharacterEllipsis;
             var helpRow = new Border { Height = 26, Child = help };
@@ -85,7 +86,7 @@ namespace AppToMic
 
             ShowPage(false);
             StartEngine();   // always running while the window is open
-            Closing += delegate { Save(); engine.Stop(); AppMute.ReleaseAll(); SpeechEngine.Shutdown(); };
+            Closing += delegate { Save(); engine.Stop(); AppMute.ReleaseAll(); SpeechEngine.Shutdown(); SpeechSetupWindow.StopInstall(); };
             AppDomain.CurrentDomain.ProcessExit += delegate { AppMute.ReleaseAll(); };
             AppDomain.CurrentDomain.UnhandledException += delegate { AppMute.ReleaseAll(); };
         }
