@@ -64,6 +64,9 @@ A node that misses its tool says so on the node itself.
 
 ## Speech recognition and translation
 
+Click **Speech engine** at the top of the window and press **Install** (tick the box for translation and voices too).
+Or from a terminal:
+
 ```sh
 apptomic-speech-setup            # speech to text (Whisper large-v3), about 5 GB
 apptomic-speech-setup --extras   # also the translation model and the voices, about 4 GB more

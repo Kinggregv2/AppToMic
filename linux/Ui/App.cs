@@ -33,6 +33,7 @@ namespace AppToMic
                     if (ScreenshotPage == "controls") w.ShowControlsPage();
                     Window shot = w;
                     if (ScreenshotPage == "cables") { var c = new CablesWindow(); c.Show(); shot = c; }
+                    if (ScreenshotPage == "speech") { var c = new SpeechSetupWindow(); c.Show(); shot = c; }
                     if (ScreenshotPage != null && ScreenshotPage.StartsWith("preview:"))   // "--page preview:<video file>"
                     {
                         var pw = new PreviewWindow("Preview"); pw.Show(); shot = pw;
