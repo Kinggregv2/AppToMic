@@ -60,13 +60,16 @@ namespace AppToMic
         {
             var note = n as NoteNode;
             if (note != null) return HeaderH + 8 + NoteTextHeight(note) + 8;
-            return HeaderH + MeterH + 4 + n.Params.Count * RowH + BitRows(n) * BitH + StatusH;
+            return HeaderH + MeterH + 4 + PortRow(n) + n.Params.Count * RowH + BitRows(n) * BitH + StatusH;
         }
 
         static int BitRows(Node n) { return Math.Max(n.BitIns, n.BitOuts); }
 
+        // nodes with a language or "B" input get a row of their own for it, so the settings' number pins don't collide with it
+        static int PortRow(Node n) { return n.LangIn || n.In2 ? RowH : 0; }
+
         // the 16 bit pins sit below the settings, one per row, bit 0 (1) at the top
-        double BitY(Node n, int bit) { return RectOf(n).Top + HeaderH + MeterH + 4 + n.Params.Count * RowH + (bit + 0.5) * BitH; }
+        double BitY(Node n, int bit) { return RectOf(n).Top + HeaderH + MeterH + 4 + PortRow(n) + n.Params.Count * RowH + (bit + 0.5) * BitH; }
 
         // notes: the wrapped text decides the height
         double NoteTextHeight(NoteNode n)
@@ -78,6 +81,7 @@ namespace AppToMic
         Point InPort(Node n, int port)
         {
             var r = RectOf(n);
+            if (port >= Node.SetPort) { var pr = ParamRect(n, port - Node.SetPort); return new Point(r.Left, pr.Top + pr.Height / 2); }
             if (port >= Node.BitPort) return new Point(r.Left, BitY(n, port - Node.BitPort));
             // port 0 sits on the header; the language input (1) and the second input "B" (2) on the first row
             if (port == 3) return new Point(r.Left, r.Bottom - StatusH / 2.0);   // the "on" input sits by the status line
@@ -93,7 +97,7 @@ namespace AppToMic
         {
             var r = RectOf(n);
             if (n is NoteNode) return new Rect(r.Left + 4, r.Top + HeaderH + 4, NodeW - 8, r.Height - HeaderH - 8);   // the whole text: click to edit
-            return new Rect(r.Left + 6, r.Top + HeaderH + MeterH + 4 + i * RowH, NodeW - 12, RowH - 3);
+            return new Rect(r.Left + 6, r.Top + HeaderH + MeterH + 4 + PortRow(n) + i * RowH, NodeW - 12, RowH - 3);
         }
 
         static Rect BoxRect(Point a, Point b)
@@ -119,6 +123,8 @@ namespace AppToMic
             {
                 var n = nodes[i];
                 for (int b = 0; b < n.BitIns; b++) if (Dist(InPort(n, Node.BitPort + b), p) <= BitH / 2.0) { port = Node.BitPort + b; return n; }
+                for (int k = 0; k < n.Params.Count; k++)
+                    if (n.Params[k].Wireable && Dist(InPort(n, Node.SetPort + k), p) <= 8) { port = Node.SetPort + k; return n; }
                 if (n.LangIn && Dist(InPort(n, 1), p) <= PortHit) { port = 1; return n; }
                 if (n.In2 && Dist(InPort(n, 2), p) <= PortHit) { port = 2; return n; }
                 if (n.HasEnable && Dist(InPort(n, 3), p) <= PortHit) { port = 3; return n; }
@@ -355,6 +361,20 @@ namespace AppToMic
             // A / B labels next to doubled ports
             if (n.In2) { PortLabel(g, "A", InPort(n, 0), true); PortLabel(g, "B", InPort(n, 2), true); }
             if (n.Out2 && n.Out2Kind == n.OutKind) { PortLabel(g, "A", OutPort(n, 0), false); PortLabel(g, "B", OutPort(n, 1), false); }
+            // a small number pin by each setting that a number can drive; a driven setting gets a yellow edge
+            for (int i = 0; i < n.Params.Count; i++)
+            {
+                var prm = n.Params[i];
+                if (!prm.Wireable) continue;
+                var pr = ParamRect(n, i);
+                if (prm.Wired) g.FillRectangle(PortColor(PortKind.Number).ToBrush(), new Rect(pr.X, pr.Y, 3, pr.Height));
+                var at = InPort(n, Node.SetPort + i);
+                if (prm.Wired) g.DrawEllipse(PortColor(PortKind.Number).ToBrush(), PortOutline, at, 4.5, 4.5);
+                else g.DrawEllipse(SystemColors.Window.ToBrush(), PortColor(PortKind.Number).WithAlpha(150).ToPen(1.5), at, 3.5, 3.5);
+            }
+            if (n.LangIn || n.In2)
+                Txt(g, n.LangIn && n.In2 ? "language · B" : n.LangIn ? "language" : "B", Small, false,
+                    new Rect(r.X + 14, r.Top + HeaderH + MeterH + 4, r.Width - 28, RowH - 3), SystemColors.GrayText, Near);
             // bit pins: a row each, labelled with the bit's value
             for (int b = 0; b < BitRows(n); b++)
             {
@@ -542,7 +562,7 @@ namespace AppToMic
         // wire dropped on a node's body: use the first free input that fits, else the first that fits
         int PickPort(Node from, int fromPort, Node to)
         {
-            var fitting = new[] { 0, 2, 3, 1 }.Concat(Enumerable.Range(Node.BitPort, 16)).Where(pt => Graph.Fits(from, to, pt, fromPort)).ToList();
+            var fitting = new[] { 0, 2, 3, 1 }.Concat(Enumerable.Range(Node.BitPort, 16)).Concat(Enumerable.Range(Node.SetPort, to.Params.Count)).Where(pt => Graph.Fits(from, to, pt, fromPort)).ToList();
             if (fitting.Count == 0) return 0;
             var used = Links().Where(l => l.To == to).Select(l => l.Port).ToList();
             foreach (var pt in fitting) if (!used.Contains(pt)) return pt;

@@ -89,6 +89,7 @@ namespace AppToMic
             E("timer", "On/off timer", "Logic", () => new TimerNode()),
             E("textpass", "Text passthrough (text + on/off in)", "Logic", () => new TextPassNode()),
             E("number", "Number (0–65535)", "Numbers", () => new NumberNode()),
+            E("random", "Random number (min–max)", "Numbers", () => new RandomNode()),
             E("nummath", "Math (add, subtract, multiply)", "Numbers", () => new NumMathNode()),
             E("numsplit", "Number → 16 on/off", "Numbers", () => new NumSplitNode()),
             E("numjoin", "16 on/off → number", "Numbers", () => new NumJoinNode()),

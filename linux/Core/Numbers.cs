@@ -110,4 +110,40 @@ namespace AppToMic
             Info = a + sign + bv + " = " + Num + (r < 0 || r > Num16.Max ? "  (wrapped around)" : "");
         }
     }
+
+    // A random whole number from Min to Max (both included; either way round). A new one comes every
+    // "New number every", and each time the green input turns on. While the green input is off it keeps the last one.
+    class RandomNode : Node
+    {
+        public override bool BypassWhenOff { get { return false; } }
+        readonly Param min, max, every;
+        readonly Random rnd = new Random();
+        double left;
+        bool fresh = true;
+
+        public RandomNode()
+        {
+            HasInput = false; OutKind = PortKind.Number;
+            min = F("Min", 0, Num16.Max, 1, "", 0);
+            max = F("Max", 0, Num16.Max, 100, "", 0);
+            every = F("New number every", 0, 60000, 1000, "ms", 0);
+        }
+
+        public override void OnEnableChanged(bool on) { if (on) fresh = true; }
+
+        public override void Process(float[] input, float[] output)
+        {
+            Array.Clear(output, 0, output.Length);
+            if (!Enabled) { Info = Num + "  (held: green input is off)"; return; }
+            left -= B * 1000.0 / SR;
+            if (fresh || left <= 0)
+            {
+                fresh = false;
+                left = Math.Max(0, every.Value);
+                int lo = (int)Math.Min(min.Value, max.Value), hi = (int)Math.Max(min.Value, max.Value);
+                Num = rnd.Next(lo, hi + 1);
+            }
+            Info = Num + "  (" + (int)Math.Min(min.Value, max.Value) + "–" + (int)Math.Max(min.Value, max.Value) + ")";
+        }
+    }
 }

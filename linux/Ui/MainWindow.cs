@@ -35,6 +35,7 @@ namespace AppToMic
         public MainWindow()
         {
             Ui.Main = this;
+            Param.OnUi = Ui.Post;   // numbers wired into settings change option lists on this thread
             Title = "App to Mic";
             Width = 1200; Height = 720; MinWidth = 640; MinHeight = 400;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;

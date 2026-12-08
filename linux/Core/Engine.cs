@@ -85,6 +85,40 @@ namespace AppToMic
         public Func<List<Option>> Options;
         public Action OnChanged;
 
+        // ---- a number wired into this setting (input port SetPort + its index). Numbers set a value directly
+        // (below 0 when the setting goes negative: 65501 is −35), pick an option by number % option count,
+        // and switch an on/off setting (0 off, anything else on). Applied whenever the number changes.
+        public volatile bool Wired;
+        internal int LastIn = -1;
+        public static Action<Action> OnUi = a => a();   // the UI sets this so option lists and OnChanged run on its thread
+        public bool Wireable { get { return Kind == ParamKind.Float || Kind == ParamKind.Toggle || Kind == ParamKind.Choice; } }
+
+        public void Drive(int n)
+        {
+            if (Kind == ParamKind.Float)
+            {
+                float was = v;
+                Value = Min < 0 ? (short)n : n;
+                if (v != was && OnChanged != null) OnUi(OnChanged);
+            }
+            else if (Kind == ParamKind.Toggle)
+            {
+                bool was = On;
+                On = n != 0;
+                if (On != was && OnChanged != null) OnUi(OnChanged);
+            }
+            else if (Kind == ParamKind.Choice && Options != null)
+                OnUi(() =>
+                {
+                    var o = Options();
+                    if (o == null || o.Count == 0) return;
+                    var pick = o[n % o.Count];
+                    if (pick.Key == Key) return;
+                    Key = pick.Key; Label = pick.Label;
+                    if (OnChanged != null) OnChanged();
+                });
+        }
+
         public float Value
         {
             get { return v; }
@@ -173,6 +207,7 @@ namespace AppToMic
         public int BitIns, BitOuts;              // how many bit pins (0 or 16)
         public readonly bool[] BitIn = new bool[16], BitOut = new bool[16];
         public const int BitPort = 10;
+        public const int SetPort = 100;          // number inputs into settings: port 100 + the setting's index
         // Every node has a green "on" input (port 3), on when nothing is wired to it. Off: an audio processor is bypassed
         // (the sound passes unchanged), a source goes silent; other nodes handle it themselves (BypassWhenOff false).
         public virtual bool HasEnable { get { return true; } }
@@ -350,6 +385,7 @@ namespace AppToMic
         public readonly List<Node> Nodes = new List<Node>();
         public readonly List<Link> Links = new List<Link>();
         List<Node> order = new List<Node>();
+        Dictionary<Node, Dictionary<int, List<Link>>> setIn = new Dictionary<Node, Dictionary<int, List<Link>>>();
         Dictionary<Node, List<Link>> incoming = new Dictionary<Node, List<Link>>(), incoming2 = new Dictionary<Node, List<Link>>(), enableIn = new Dictionary<Node, List<Link>>(), bitIn = new Dictionary<Node, List<Link>>(), outgoing = new Dictionary<Node, List<Link>>();
 
         // what a binary wire carries right now
@@ -397,11 +433,13 @@ namespace AppToMic
             if (fromPort >= Node.BitPort) { if (fromPort - Node.BitPort >= from.BitOuts) return false; }
             else if (!from.HasOutput || (fromPort == 1 && !from.Out2)) return false;
             var k = from.KindOut(fromPort);
+            bool numeric = k == PortKind.Number || k == PortKind.Binary;   // on/off counts as the number 0 or 1
+            if (port >= Node.SetPort) { int i = port - Node.SetPort; return i < to.Params.Count && to.Params[i].Wireable && numeric; }
             if (port >= Node.BitPort) return port - Node.BitPort < to.BitIns && k == PortKind.Binary;
             if (port == 1) return to.LangIn && k == PortKind.Language;
-            if (port == 2) return to.In2 && k == to.InKind;
+            if (port == 2) return to.In2 && (k == to.InKind || to.InKind == PortKind.Number && numeric);
             if (port == 3) return to.HasEnable && k == PortKind.Binary;
-            return to.HasInput && k == to.InKind;
+            return to.HasInput && (k == to.InKind || to.InKind == PortKind.Number && numeric);
         }
 
         public bool Connect(Node from, Node to, int port = 0, int fromPort = 0)
@@ -444,7 +482,15 @@ namespace AppToMic
             incoming2 = Nodes.ToDictionary(n => n, n => Links.Where(l => l.To == n && l.Port == 2).ToList());
             outgoing = Nodes.ToDictionary(n => n, n => Links.Where(l => l.From == n).ToList());
             enableIn = Nodes.ToDictionary(n => n, n => Links.Where(l => l.To == n && l.Port == 3).ToList());
-            bitIn = Nodes.ToDictionary(n => n, n => Links.Where(l => l.To == n && l.Port >= Node.BitPort).ToList());
+            bitIn = Nodes.ToDictionary(n => n, n => Links.Where(l => l.To == n && l.Port >= Node.BitPort && l.Port < Node.SetPort).ToList());
+            setIn = Nodes.ToDictionary(n => n, n => Links.Where(l => l.To == n && l.Port >= Node.SetPort).GroupBy(l => l.Port - Node.SetPort).ToDictionary(g => g.Key, g => g.ToList()));
+            foreach (var n in Nodes)
+                for (int i = 0; i < n.Params.Count; i++)
+                {
+                    bool w = setIn[n].ContainsKey(i);
+                    if (!w) n.Params[i].LastIn = -1;
+                    n.Params[i].Wired = w;
+                }
             var indeg = Nodes.ToDictionary(n => n, n => Links.Count(l => l.To == n));
             var q = new Queue<Node>(Nodes.Where(n => indeg[n] == 0));
             order = new List<Node>();
@@ -477,6 +523,12 @@ namespace AppToMic
                 {
                     n.NumIn = SumNum(incoming[n]);
                     if (n.In2) n.NumIn2 = SumNum(incoming2[n]);
+                }
+                foreach (var kv in setIn[n])
+                {   // numbers wired into settings: apply when they change
+                    int v = SumNum(kv.Value);
+                    var prm = n.Params[kv.Key];
+                    if (v != prm.LastIn) { prm.LastIn = v; try { prm.Drive(v); } catch (Exception e) { n.Error = e.Message; } }
                 }
                 if (n.BitIns > 0)
                 {
@@ -531,7 +583,8 @@ namespace AppToMic
         static int SumNum(List<Link> links)
         {
             int sum = 0;
-            foreach (var l in links) sum += l.FromPort == 1 ? l.From.Num2 : l.From.Num;
+            foreach (var l in links)
+                sum += l.From.KindOut(l.FromPort) == PortKind.Binary ? (BinOf(l) ? 1 : 0) : l.FromPort == 1 ? l.From.Num2 : l.From.Num;
             return sum & 0xFFFF;
         }
 
