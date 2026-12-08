@@ -564,7 +564,7 @@ namespace AppToMic
         // wire dropped on a node's body: use the first free input that fits, else the first that fits
         int PickPort(Node from, int fromPort, Node to)
         {
-            var fitting = new[] { 0, 2, 3, 1 }.Concat(Enumerable.Range(Node.BitPort, 16)).Concat(Enumerable.Range(Node.SetPort, to.Params.Count)).Where(pt => Graph.Fits(from, to, pt, fromPort)).ToList();
+            var fitting = new[] { 0, 2, 3, 1 }.Concat(Enumerable.Range(Node.BitPort, 16)).Where(pt => Graph.Fits(from, to, pt, fromPort)).ToList();   // never a setting's pin: those only by dropping on the pin itself
             if (fitting.Count == 0) return 0;
             var used = Links().Where(l => l.To == to).Select(l => l.Port).ToList();
             foreach (var pt in fitting) if (!used.Contains(pt)) return pt;

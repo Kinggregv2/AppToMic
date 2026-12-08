@@ -73,8 +73,19 @@ namespace AppToMic
             AppMute.RestoreLeftovers();         // volumes left turned down by a crash
             AppOutputNode.RestoreLeftovers();   // apps whose mic was left switched to a cable by a crash
             cablesOk = Audio.EnsureCables();    // the virtual microphone(s): they don't survive a restart of the audio server
-            try { graph = File.Exists(GraphPath) ? Graph.Load(GraphPath) : DefaultGraph(); }
-            catch { graph = DefaultGraph(); }
+            // A layout that can't be read (fully) is never just replaced: a copy of the file is kept first.
+            try
+            {
+                graph = File.Exists(GraphPath) ? Graph.Load(GraphPath) : DefaultGraph();
+                if (graph.Nodes.Count == 0 && graph.Skipped > 0)
+                { loadProblem = "Your layout couldn't be read, so the default one is shown. Copy of the file as it was: " + KeepCopy(); graph = DefaultGraph(); }
+                else if (graph.Skipped > 0) loadProblem = graph.Skipped + " line(s) of your layout couldn't be read and were skipped. Copy of the file as it was: " + KeepCopy();
+            }
+            catch (Exception e)
+            {
+                loadProblem = "Your layout couldn't be read (" + e.Message + "), so the default one is shown. Copy of the file as it was: " + KeepCopy();
+                graph = DefaultGraph();
+            }
             editor.Graph = graph;
             editor.Changed += delegate { saveSoon.Stop(); saveSoon.Start(); };
             saveSoon.Tick += delegate { saveSoon.Stop(); Save(); };
@@ -314,6 +325,20 @@ namespace AppToMic
 
         void Save() { try { graph.Save(GraphPath); } catch { } }
 
+        string loadProblem;
+
+        // copies the layout file aside before anything overwrites it; returns the copy's path
+        static string KeepCopy()
+        {
+            try
+            {
+                string copy = GraphPath + ".unreadable-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
+                File.Copy(GraphPath, copy, true);
+                return Path.GetFileName(copy) + " (in " + Path.GetDirectoryName(copy) + ")";
+            }
+            catch { return "(couldn't be copied)"; }
+        }
+
         // ---------------------------------------------------------------- import / export
         async void ExportLayout()
         {
@@ -355,7 +380,8 @@ namespace AppToMic
         void StartEngine()
         {
             engine.Start(graph);
-            if (!cablesOk) SetStatus("Couldn't create the virtual microphone. Is PipeWire (with pipewire-pulse) running?", Skin.Bad);
+            if (loadProblem != null) SetStatus(loadProblem, Skin.Bad);
+            else if (!cablesOk) SetStatus("Couldn't create the virtual microphone. Is PipeWire (with pipewire-pulse) running?", Skin.Bad);
             else SetStatus("Running. Changes apply live.", Skin.Good);
         }
 

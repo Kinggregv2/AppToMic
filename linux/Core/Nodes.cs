@@ -265,7 +265,7 @@ namespace AppToMic
         public OutputNode()
         {
             HasOutput = false;
-            var cable = Audio.FindCableInput();
+            var cable = Audio.FindCableInput(false);   // only look: making a node must not bring back a deleted cable
             dev = Choice("Device", () => Audio.GetDevices(Audio.RENDER).Select(d => new Option(d.Id, d.Name)).ToList(),
                 cable != null ? cable.Id : "", cable != null ? cable.Name : "(click to pick)");
             vol = F("Volume", -60, 12, 0, "dB", 1);
@@ -285,8 +285,8 @@ namespace AppToMic
         {
             Stop(); UpdateInfo();
             if (dev.Key.StartsWith("{")) dev.Key = "";   // a device from a layout made on Windows (there: the virtual cable)
-            if (dev.Key == "")
-            {
+            if (dev.Key == "" || dev.Key == Audio.CableSink)
+            {   // this output plays into the virtual microphone: make it if it isn't there (any more)
                 var cable = Audio.FindCableInput();
                 if (cable != null) { dev.Key = cable.Id; dev.Label = cable.Name; UpdateInfo(); }
             }

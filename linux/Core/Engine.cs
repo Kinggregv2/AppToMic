@@ -120,30 +120,44 @@ namespace AppToMic
             }
         }
 
+        internal int Hold;          // blocks to wait before a wired list setting may change again
+        int queued;                 // 1 while a change is waiting for the UI thread
+        volatile int pick;          // the latest number wired into a list setting
+
+        // Only one piece of work per setting waits for the UI thread at a time, however fast the number changes.
+        void Queue(Action a)
+        {
+            if (Interlocked.Exchange(ref queued, 1) != 0) return;
+            OnUi(() => { Interlocked.Exchange(ref queued, 0); a(); });
+        }
+
         public void Drive(int n)
         {
             if (Kind == ParamKind.Float)
             {
                 float was = v;
                 Value = (Min < 0 ? (short)n : n) / (float)NumScale;
-                if (v != was && OnChanged != null) OnUi(OnChanged);
+                if (v != was && OnChanged != null) Queue(OnChanged);
             }
             else if (Kind == ParamKind.Toggle)
             {
                 bool was = On;
                 On = n != 0;
-                if (On != was && OnChanged != null) OnUi(OnChanged);
+                if (On != was && OnChanged != null) Queue(OnChanged);
             }
             else if (Kind == ParamKind.Choice && Options != null)
-                OnUi(() =>
+            {
+                pick = n;
+                Queue(() =>
                 {
-                    var o = Options();
+                    var o = Options();   // may ask the audio server for its devices: that is why this isn't done per block
                     if (o == null || o.Count == 0) return;
-                    var pick = o[n % o.Count];
-                    if (pick.Key == Key) return;
-                    Key = pick.Key; Label = pick.Label;
+                    var want = o[pick % o.Count];
+                    if (want.Key == Key) return;
+                    Key = want.Key; Label = want.Label;
                     if (OnChanged != null) OnChanged();
                 });
+            }
         }
 
         public float Value
@@ -409,6 +423,7 @@ namespace AppToMic
     class Graph
     {
         public readonly object Lock = new object();
+        public int Skipped;   // lines of the layout file that couldn't be read
         public readonly List<Node> Nodes = new List<Node>();
         public readonly List<Link> Links = new List<Link>();
         List<Node> order = new List<Node>();
@@ -434,8 +449,10 @@ namespace AppToMic
                 if (n.Id == 0) n.Id = nextId++; else nextId = Math.Max(nextId, n.Id + 1);
                 Nodes.Add(n); n.Owner = this; dirty = true;
             }
-            if (Engine.Running) { n.Reset(); n.Start(); }
+            if (Engine.Running && !loading) { n.Reset(); n.Start(); }
         }
+
+        bool loading;   // being read from a file: its nodes are started by the engine once the layout is actually used
 
         public void Remove(Node n)
         {
@@ -555,7 +572,11 @@ namespace AppToMic
                 {   // numbers wired into settings: apply when they change
                     int v = SumNum(kv.Value);
                     var prm = n.Params[kv.Key];
-                    if (v != prm.LastIn) { prm.LastIn = v; try { prm.Drive(v); } catch (Exception e) { n.Error = e.Message; } }
+                    if (prm.Hold > 0) prm.Hold--;
+                    if (v == prm.LastIn || (prm.Kind == ParamKind.Choice && prm.Hold > 0)) continue;
+                    prm.LastIn = v;
+                    if (prm.Kind == ParamKind.Choice) prm.Hold = 20;   // a list setting follows at most 5 times a second
+                    try { prm.Drive(v); } catch (Exception e) { n.Error = e.Message; }
                 }
                 if (n.BitIns > 0)
                 {
@@ -645,15 +666,19 @@ namespace AppToMic
                 foreach (var l in Links) lines.Add("link\t" + l.From.Id + "\t" + l.To.Id + "\t" + l.Port + "\t" + l.FromPort);
             }
             Directory.CreateDirectory(Path.GetDirectoryName(path));
-            File.WriteAllLines(path, lines);
+            // written next to the file and moved into place, so a crash mid-save can't leave half a layout
+            string tmp = path + ".tmp";
+            File.WriteAllLines(tmp, lines);
+            File.Move(tmp, path, true);
         }
 
         public static Graph Load(string path)
         {
-            var g = new Graph();
+            var g = new Graph { loading = true };
             var byId = new Dictionary<int, Node>();
             foreach (var line in File.ReadAllLines(path))
-            {
+              try   // a line that can't be read is skipped (and counted) instead of losing the whole layout
+              {
                 var parts = line.Split('\t');
                 if (parts[0] == "node" && parts.Length >= 5)
                 {
@@ -679,7 +704,9 @@ namespace AppToMic
                     int port = parts.Length >= 4 ? int.Parse(parts[3]) : 0, fromPort = parts.Length >= 5 ? int.Parse(parts[4]) : 0;
                     if (byId.TryGetValue(int.Parse(parts[1]), out a) && byId.TryGetValue(int.Parse(parts[2]), out b)) g.Connect(a, b, port, fromPort);
                 }
-            }
+              }
+              catch { g.Skipped++; }
+            g.loading = false;
             return g;
         }
     }
