@@ -93,12 +93,39 @@ namespace AppToMic
         public static Action<Action> OnUi = a => a();   // the UI sets this so option lists and OnChanged run on its thread
         public bool Wireable { get { return Kind == ParamKind.Float || Kind == ParamKind.Toggle || Kind == ParamKind.Choice; } }
 
+        // Wired numbers are whole numbers, so a setting with decimals takes them in a smaller unit:
+        // km → metres (1500 = 1.5 km), s → milliseconds, semitones → cents, otherwise tenths / hundredths.
+        public int NumScale
+        {
+            get
+            {
+                if (Decimals <= 0) return 1;
+                if (Unit == "km") return 1000;
+                if (Unit == "s") return Max * 1000 <= 65535 ? 1000 : 10;
+                if (Unit == "st") return 100;
+                return Decimals == 1 ? 10 : 100;
+            }
+        }
+
+        public string NumUnit
+        {
+            get
+            {
+                int k = NumScale;
+                if (k == 1) return Unit;
+                if (Unit == "km") return "m";
+                if (Unit == "s") return k == 1000 ? "ms" : "tenths of s";
+                if (Unit == "st") return "cents";
+                return k == 10 ? "tenths" : k == 100 ? "hundredths" : "tenths of s";
+            }
+        }
+
         public void Drive(int n)
         {
             if (Kind == ParamKind.Float)
             {
                 float was = v;
-                Value = Min < 0 ? (short)n : n;
+                Value = (Min < 0 ? (short)n : n) / (float)NumScale;
                 if (v != was && OnChanged != null) OnUi(OnChanged);
             }
             else if (Kind == ParamKind.Toggle)

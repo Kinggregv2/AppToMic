@@ -433,6 +433,8 @@ namespace AppToMic
             else
             {
                 string value = p.Display();
+                if (p.Wired && p.Kind == ParamKind.Float && p.NumScale > 1)   // show what the wired number means
+                    value += "  ← " + (p.LastIn < 0 ? "" : ((p.Min < 0 ? (short)p.LastIn : p.LastIn)).ToString()) + " " + p.NumUnit;
                 Txt(g, value, Small, false, rr, SystemColors.ControlText, Far);
                 double used = Text.Get(value, Small, false, SystemColors.ControlText, rr.Width, Far, false).WidthIncludingTrailingWhitespace;
                 Txt(g, p.Name, Small, false, new Rect(rr.X, rr.Y, Math.Max(10, rr.Width - used - 6), rr.Height), SystemColors.ControlText, Near);
