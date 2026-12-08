@@ -277,6 +277,8 @@ namespace AppToMic
         public bool Lines;      // Text params: Enter starts a new line (notes)
         public Func<List<Option>> Options;
         public Action OnChanged;
+        public bool UnitBefore;               // "$5" instead of "5 %"
+        public Func<int, float> FromNumber;   // how a wired number becomes this setting's value, when not the usual way
 
         // ---- a number wired into this setting (input port SetPort + its index). Numbers set a value directly
         // (below 0 when the setting goes negative: 65501 is −35), pick an option by number % option count,
@@ -329,7 +331,7 @@ namespace AppToMic
             if (Kind == ParamKind.Float)
             {
                 float was = v;
-                Value = (Min < 0 ? (short)n : n) / (float)NumScale;
+                Value = FromNumber != null ? FromNumber(n) : (Min < 0 ? (short)n : n) / (float)NumScale;
                 if (v != was && OnChanged != null) Queue(OnChanged);
             }
             else if (Kind == ParamKind.Toggle)
@@ -379,7 +381,9 @@ namespace AppToMic
             if (Kind == ParamKind.Button) return Name;
             float shown = v;
             string sign = Min < 0 && shown > 0.0001f ? "+" : "";
-            return sign + shown.ToString("F" + Decimals, CultureInfo.InvariantCulture) + (Unit.Length > 0 ? " " + Unit : "");
+            string num = sign + shown.ToString("F" + Decimals, CultureInfo.InvariantCulture);
+            if (Unit.Length == 0) return num;
+            return UnitBefore ? Unit + num : num + " " + Unit;
         }
 
         public string Save()

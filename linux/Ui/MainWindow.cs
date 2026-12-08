@@ -252,8 +252,8 @@ namespace AppToMic
             var title = Skin.Label(node.Title, null, 14.7);
             title.Margin = new Thickness(2, 2, 2, 4);
             var row = new StackPanel { Orientation = Orientation.Horizontal };
-            var slider = new Slider { Width = 340, Minimum = 0, Maximum = Num16.Max, SmallChange = 1, LargeChange = 256, IsSnapToTickEnabled = true, TickFrequency = 1, Margin = new Thickness(2, 0, 8, 0), Value = p.Value };
-            var input = new TextBox { Width = 80, Text = ((int)p.Value).ToString(), FontSize = Skin.FontSize, VerticalAlignment = VerticalAlignment.Center };
+            var slider = new Slider { Width = 340, Minimum = p.Min, Maximum = p.Max, SmallChange = 1, LargeChange = Math.Max(1, (p.Max - p.Min) / 64), IsSnapToTickEnabled = true, TickFrequency = 1, Margin = new Thickness(2, 0, 8, 0), Value = p.Value };
+            var input = new TextBox { Width = 100, Text = p.Display(), FontSize = Skin.FontSize, VerticalAlignment = VerticalAlignment.Center };
             slider.Tag = new object[] { node, input };
             slider.PropertyChanged += (s, e) =>
             {
@@ -261,14 +261,14 @@ namespace AppToMic
                 int v = (int)Math.Round(slider.Value);
                 if ((int)p.Value == v) return;
                 p.Value = v;
-                if (!input.IsFocused) input.Text = v.ToString();
+                if (!input.IsFocused) input.Text = p.Display();
                 SaveSoon();
             };
             Action typed = () =>
             {
                 int v;
-                if (int.TryParse((input.Text ?? "").Trim(), out v)) { p.Value = v & 0xFFFF; slider.Value = p.Value; SaveSoon(); }
-                input.Text = ((int)p.Value).ToString();
+                if (int.TryParse(Num16.Digits(input.Text), out v)) { p.Value = v; slider.Value = p.Value; SaveSoon(); }   // "50 %" or "50"
+                input.Text = p.Display();
             };
             input.KeyDown += (s, e) => { if (e.Key == Key.Enter) { e.Handled = true; typed(); } };
             input.LostFocus += delegate { typed(); };
@@ -284,8 +284,11 @@ namespace AppToMic
             var parts = (object[])s.Tag;
             var node = (NumberNode)parts[0]; var input = (TextBox)parts[1];
             int v = (int)node.Value.Value;
+            var p = node.Value;
+            if (s.Minimum != p.Min) s.Minimum = p.Min;   // the slider's ends changed in the node
+            if (s.Maximum != p.Max) s.Maximum = p.Max;
             if ((int)Math.Round(s.Value) != v) s.Value = v;
-            if (!input.IsFocused && input.Text != v.ToString()) input.Text = v.ToString();
+            if (!input.IsFocused && input.Text != p.Display()) input.Text = p.Display();
         }
 
         // Language: name and a list to pick from
