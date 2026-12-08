@@ -11,12 +11,22 @@ $py = "$E\python\python.exe"
 $dl = "$E\downloads"
 New-Item -ItemType Directory -Force "$E\python", $dl, "$E\models" | Out-Null
 
+# Programs run here write their messages and progress to normal output, never to the error output: when App to Mic
+# runs this script and reads what it prints, Windows PowerShell would take anything on the error output as an error
+# and stop (see $ErrorActionPreference above). Each one's exit code is checked instead.
 function Get-File($url, $out) {
     if (Test-Path $out) { return }
     Write-Host "Downloading $url"
-    curl.exe -L --fail --retry 3 -o "$out.part" $url
+    curl.exe -L --fail --retry 3 --stderr - -o "$out.part" $url
     if ($LASTEXITCODE -ne 0) { throw "download failed: $url" }
     Move-Item "$out.part" $out
+}
+
+# Runs Python with its error output joined to normal output; stops the install if it fails.
+$joined = "import sys, runpy; sys.stderr = sys.stdout; "
+function Pip {
+    & $py -c ($joined + "sys.argv = ['pip'] + sys.argv[1:]; runpy.run_module('pip', run_name='__main__', alter_sys=True)") install --no-warn-script-location @args
+    if ($LASTEXITCODE -ne 0) { throw "pip install $args failed (exit code $LASTEXITCODE)" }
 }
 
 # 1. private Python with pip
@@ -26,11 +36,12 @@ if (-not (Test-Path $py)) {
     $pth = (Get-ChildItem "$E\python\python3*._pth")[0].FullName
     (Get-Content $pth) -replace '^#\s*import site', 'import site' | Set-Content $pth -Encoding ascii
     Get-File "https://bootstrap.pypa.io/get-pip.py" "$dl\get-pip.py"
-    & $py "$dl\get-pip.py" --no-warn-script-location
+    & $py -c ($joined + "sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')") "$dl\get-pip.py" --no-warn-script-location
+    if ($LASTEXITCODE -ne 0) { throw "installing pip failed (exit code $LASTEXITCODE)" }
 }
 
 # 2. speech to text (GPU via CUDA libraries from NVIDIA's PyPI packages; falls back to the CPU)
-& $py -m pip install --no-warn-script-location faster-whisper ctranslate2 nvidia-cublas-cu12 nvidia-cudnn-cu12
+Pip faster-whisper ctranslate2 nvidia-cublas-cu12 nvidia-cudnn-cu12
 
 # 3. Whisper large-v3
 $w = "$E\models\whisper-large-v3"; New-Item -ItemType Directory -Force $w | Out-Null
@@ -45,11 +56,11 @@ if ($Extras) {
         Get-File "https://huggingface.co/OpenNMT/nllb-200-3.3B-ct2-int8/resolve/main/$f" "$n\$f"
     }
     # voices: Piper/MMS via sherpa-onnx and transformers; Japanese via Kokoro + misaki
-    & $py -m pip install --no-warn-script-location "sherpa-onnx==1.13.8" uroman transformers scipy
-    & $py -m pip install --no-warn-script-location torch --index-url https://download.pytorch.org/whl/cpu
-    & $py -m pip install --no-warn-script-location --no-deps kokoro misaki
-    & $py -m pip install --no-warn-script-location --only-binary=:all: loguru fugashi jaconv pyopenjtalk-plus
-    & $py -m pip install --no-warn-script-location unidic-lite
+    Pip "sherpa-onnx==1.13.8" uroman transformers scipy
+    Pip torch --index-url https://download.pytorch.org/whl/cpu
+    Pip --no-deps kokoro misaki
+    Pip --only-binary=:all: loguru fugashi jaconv pyopenjtalk-plus
+    Pip unidic-lite
     # misaki imports "mojimoji", which has no Windows build; this stand-in provides its two functions via jaconv
     @'
 import jaconv

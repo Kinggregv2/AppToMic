@@ -365,7 +365,11 @@ namespace AppToMic
 
         public float Norm
         {
-            get { return Log ? (float)(Math.Log(v / Min) / Math.Log(Max / Min)) : (v - Min) / (Max - Min); }
+            get
+            {
+                if (Max <= Min) return 0;   // no range (a Number node with "Slider from" = "Slider to"): 0, not 0 ÷ 0
+                return Log ? (float)(Math.Log(v / Min) / Math.Log(Max / Min)) : (v - Min) / (Max - Min);
+            }
             set
             {
                 float n = Math.Max(0, Math.Min(1, value));
@@ -881,7 +885,10 @@ namespace AppToMic
             // written next to the file and moved into place, so a crash mid-save can't leave half a layout
             string tmp = path + ".tmp";
             File.WriteAllLines(tmp, lines);
-            if (File.Exists(path)) File.Replace(tmp, path, null); else File.Move(tmp, path);
+            try { if (File.Exists(path)) File.Replace(tmp, path, null); else File.Move(tmp, path); }
+            catch (IOException) { File.Copy(tmp, path, true); File.Delete(tmp); }   // drives where File.Replace isn't offered (network, FAT32, …)
+            catch (UnauthorizedAccessException) { File.Copy(tmp, path, true); File.Delete(tmp); }
+            catch (PlatformNotSupportedException) { File.Copy(tmp, path, true); File.Delete(tmp); }
         }
 
         public static Graph Load(string path) { return Parse(File.ReadAllLines(path)); }
