@@ -17,7 +17,7 @@ namespace AppToMic
         public Graph Graph;
         public event Action Changed;
 
-        const int NodeW = 220, HeaderH = 24, MeterH = 5, RowH = 22, StatusH = 20, PortR = 6, PortHit = 12;
+        const int NodeW = 220, HeaderH = 24, MeterH = 5, RowH = 22, StatusH = 20, PortR = 6, PortHit = 12, BitH = 18;
         const float MinZoom = 0.3f, MaxZoom = 2.5f;
         PointF pan = new PointF(30, 30);
         float zoom = 1f;
@@ -54,8 +54,16 @@ namespace AppToMic
         {
             var note = n as NoteNode;
             if (note != null) return HeaderH + 8 + NoteTextHeight(note) + 8;
-            return HeaderH + MeterH + 4 + n.Params.Count * RowH + StatusH;
+            return HeaderH + MeterH + 4 + PortRow(n) + n.Params.Count * RowH + BitRows(n) * BitH + StatusH;
         }
+
+        static int BitRows(Node n) { return Math.Max(n.BitIns, n.BitOuts); }
+
+        // nodes with a language or "B" input get a row of their own for it, so the settings' number pins don't collide with it
+        static int PortRow(Node n) { return n.LangIn || n.In2 ? RowH : 0; }
+
+        // the 16 bit pins sit below the settings, one per row, bit 0 (1) at the top
+        float BitY(Node n, int bit) { return RectOf(n).Top + HeaderH + MeterH + 4 + PortRow(n) + n.Params.Count * RowH + (bit + 0.5f) * BitH; }
 
         // notes: the wrapped text decides the height
         static readonly Graphics measure = Graphics.FromImage(new Bitmap(1, 1));
@@ -68,6 +76,8 @@ namespace AppToMic
         PointF InPort(Node n, int port)
         {
             var r = RectOf(n);
+            if (port >= Node.SetPort) { var pr = ParamRect(n, port - Node.SetPort); return new PointF(r.Left, pr.Top + pr.Height / 2); }
+            if (port >= Node.BitPort) return new PointF(r.Left, BitY(n, port - Node.BitPort));
             // port 0 sits on the header; the language input (1) and the second input "B" (2) on the first row
             if (port == 3) return new PointF(r.Left, r.Bottom - StatusH / 2f);   // the "on" input sits by the status line
             return port != 0 ? new PointF(r.Left, r.Top + HeaderH + MeterH + 4 + RowH / 2f) : new PointF(r.Left, r.Top + HeaderH / 2f);
@@ -75,13 +85,14 @@ namespace AppToMic
         PointF OutPort(Node n, int fromPort = 0)
         {
             var r = RectOf(n);
+            if (fromPort >= Node.BitPort) return new PointF(r.Right, BitY(n, fromPort - Node.BitPort));
             return fromPort == 1 ? new PointF(r.Right, r.Top + HeaderH + MeterH + 4 + RowH / 2f) : new PointF(r.Right, r.Top + HeaderH / 2f);
         }
         RectangleF ParamRect(Node n, int i)
         {
             var r = RectOf(n);
             if (n is NoteNode) return new RectangleF(r.Left + 4, r.Top + HeaderH + 4, NodeW - 8, r.Height - HeaderH - 8);   // the whole text: click to edit
-            return new RectangleF(r.Left + 6, r.Top + HeaderH + MeterH + 4 + i * RowH, NodeW - 12, RowH - 3);
+            return new RectangleF(r.Left + 6, r.Top + HeaderH + MeterH + 4 + PortRow(n) + i * RowH, NodeW - 12, RowH - 3);
         }
 
         static RectangleF BoxRect(PointF a, PointF b)
@@ -106,6 +117,9 @@ namespace AppToMic
             for (int i = nodes.Count - 1; i >= 0; i--)
             {
                 var n = nodes[i];
+                for (int b = 0; b < n.BitIns; b++) if (Dist(InPort(n, Node.BitPort + b), p) <= BitH / 2f) { port = Node.BitPort + b; return n; }
+                for (int k = 0; k < n.Params.Count; k++)
+                    if (n.Params[k].Wireable && Dist(InPort(n, Node.SetPort + k), p) <= 8) { port = Node.SetPort + k; return n; }
                 if (n.LangIn && Dist(InPort(n, 1), p) <= PortHit) { port = 1; return n; }
                 if (n.In2 && Dist(InPort(n, 2), p) <= PortHit) { port = 2; return n; }
                 if (n.HasEnable && Dist(InPort(n, 3), p) <= PortHit) { port = 3; return n; }
@@ -120,6 +134,7 @@ namespace AppToMic
             for (int i = nodes.Count - 1; i >= 0; i--)
             {
                 var n = nodes[i];
+                for (int b = 0; b < n.BitOuts; b++) if (Dist(OutPort(n, Node.BitPort + b), p) <= BitH / 2f) { fromPort = Node.BitPort + b; return n; }
                 if (n.Out2 && Dist(OutPort(n, 1), p) <= PortHit) { fromPort = 1; return n; }
                 if (n.HasOutput && Dist(OutPort(n, 0), p) <= PortHit) { fromPort = 0; return n; }
             }
@@ -163,7 +178,7 @@ namespace AppToMic
             foreach (var l in Links())
             {
                 var kindL = l.From.KindOut(l.FromPort);
-                var col = kindL == PortKind.Binary ? BinColor(l.FromPort == 1 ? l.From.Bin2 : l.From.Bin) : PortColor(kindL);
+                var col = kindL == PortKind.Binary ? BinColor(Graph.BinOf(l)) : PortColor(kindL);
                 PointF a = OutPort(l.From, l.FromPort), b = InPort(l.To, l.Port);
                 float glow = Glow(l.Active, now);
                 if (glow > 0)   // something just passed along this wire: a soft halo, fading out
@@ -271,6 +286,8 @@ namespace AppToMic
                 g.DrawRectangle(sel ? new Pen(SystemColors.Highlight, 2) : SystemColors.ControlDark.ToPen(), r.X, r.Y, r.Width, r.Height);
                 return;
             }
+            if (n.Category.Length > 0)   // its place on the Controls page, above the node
+                Txt(g, "▸ " + n.Category, small, new RectangleF(r.X + 2, r.Y - 16, r.Width - 4, 15), SystemColors.GrayText, Near);
             g.FillRectangle(SystemColors.Window.ToBrush(), r);
             var header = new RectangleF(r.X, r.Y, r.Width, HeaderH);
             g.FillRectangle((sel ? SystemColors.Highlight : SystemColors.Control).ToBrush(), header);
@@ -311,6 +328,38 @@ namespace AppToMic
             // A / B labels next to doubled ports
             if (n.In2) { PortLabel(g, "A", InPort(n, 0), true); PortLabel(g, "B", InPort(n, 2), true); }
             if (n.Out2 && n.Out2Kind == n.OutKind) { PortLabel(g, "A", OutPort(n, 0), false); PortLabel(g, "B", OutPort(n, 1), false); }
+            // a small number pin by each setting that a number can drive; a driven setting gets a yellow edge
+            var numCol = PortColor(PortKind.Number);
+            for (int i = 0; i < n.Params.Count; i++)
+            {
+                var prm = n.Params[i];
+                if (!prm.Wireable) continue;
+                var pr = ParamRect(n, i);
+                var at = InPort(n, Node.SetPort + i);
+                if (prm.Wired)
+                {
+                    using (var b = new SolidBrush(numCol)) { g.FillRectangle(b, pr.X, pr.Y, 3, pr.Height); g.FillEllipse(b, at.X - 4.5f, at.Y - 4.5f, 9, 9); }
+                    using (var pen = new Pen(SystemColors.ControlText, 1.5f)) g.DrawEllipse(pen, at.X - 4.5f, at.Y - 4.5f, 9, 9);
+                }
+                else
+                {
+                    using (var b = new SolidBrush(SystemColors.Window)) g.FillEllipse(b, at.X - 3.5f, at.Y - 3.5f, 7, 7);
+                    using (var pen = new Pen(Color.FromArgb(150, numCol), 1.5f)) g.DrawEllipse(pen, at.X - 3.5f, at.Y - 3.5f, 7, 7);
+                }
+            }
+            if (n.LangIn || n.In2)
+                Txt(g, n.LangIn && n.In2 ? "language · B" : n.LangIn ? "language" : "B", small,
+                    new RectangleF(r.X + 14, r.Top + HeaderH + MeterH + 4, r.Width - 28, RowH - 3), SystemColors.GrayText, Near);
+            // bit pins: a row each, labelled with the bit's value
+            for (int b = 0; b < BitRows(n); b++)
+            {
+                bool on = b < n.BitIns ? n.BitIn[b] : n.BitOut[b];
+                float y = BitY(n, b);
+                var row = new RectangleF(r.X + 14, y - BitH / 2f, r.Width - 28, BitH);
+                Txt(g, "bit " + b + "  (" + (1 << b) + ")", small, row, on ? SystemColors.ControlText : SystemColors.GrayText, b < n.BitIns ? Near : Far);
+                if (b < n.BitIns) DrawPort(g, InPort(n, Node.BitPort + b), PortKind.Binary, n.BitIn[b]);
+                if (b < n.BitOuts) DrawPort(g, OutPort(n, Node.BitPort + b), PortKind.Binary, n.BitOut[b]);
+            }
         }
 
         void PortLabel(Graphics g, string s, PointF p, bool left)
@@ -327,6 +376,7 @@ namespace AppToMic
             { PortKind.Language, Color.FromArgb(160, 90, 210) },  // purple
             { PortKind.Binary, Color.FromArgb(57, 255, 20) },     // neon green when 1, dark green when 0 (BinColor)
             { PortKind.Video, Color.FromArgb(225, 70, 120) },     // pink
+            { PortKind.Number, Color.FromArgb(240, 200, 40) },    // yellow
         };
         static Color PortColor(PortKind k) { Color c; return PortColors.TryGetValue(k, out c) ? c : SystemColors.ControlText; }
 
@@ -357,8 +407,11 @@ namespace AppToMic
                 Txt(g, p.Display().Replace("\r\n", " "), small, rr, p.Key.Length > 0 ? SystemColors.ControlText : SystemColors.GrayText, Near);
             else
             {
+                string value = p.Display();
+                if (p.Wired && p.Kind == ParamKind.Float && p.NumScale > 1)   // show what the wired number means
+                    value += "  ← " + (p.LastIn < 0 ? "" : ((p.Min < 0 ? (short)p.LastIn : p.LastIn)).ToString()) + " " + p.NumUnit;
                 Txt(g, p.Name, small, rr, SystemColors.ControlText, Near);
-                Txt(g, p.Display(), small, rr, SystemColors.ControlText, Far);
+                Txt(g, value, small, rr, SystemColors.ControlText, Far);
             }
         }
 
@@ -471,7 +524,7 @@ namespace AppToMic
         // wire dropped on a node's body: use the first free input that fits, else the first that fits
         int PickPort(Node from, int fromPort, Node to)
         {
-            var fitting = new[] { 0, 2, 3, 1 }.Where(pt => Graph.Fits(from, to, pt, fromPort)).ToList();
+            var fitting = new[] { 0, 2, 3, 1 }.Concat(Enumerable.Range(Node.BitPort, 16)).Where(pt => Graph.Fits(from, to, pt, fromPort)).ToList();   // never a setting's pin: those only by dropping on the pin itself
             if (fitting.Count == 0) return 0;
             var used = Links().Where(l => l.To == to).Select(l => l.Port).ToList();
             foreach (var pt in fitting) if (!used.Contains(pt)) return pt;
@@ -557,6 +610,7 @@ namespace AppToMic
             {
                 if (!selection.Contains(n)) { selection.Clear(); selection.Add(n); }
                 menu.Items.Add("Rename…", null, delegate { Rename(n); });
+                if (selection.Any(x => x.IsControl)) menu.Items.Add("Controls category…", null, delegate { SetCategory(n); });
                 menu.Items.Add("Reset settings", null, delegate
                 {
                     foreach (var prm in n.Params) if (prm.Kind == ParamKind.Float || prm.Kind == ParamKind.Toggle) prm.Value = prm.Default;
@@ -573,6 +627,7 @@ namespace AppToMic
                     for (int i = 0; i < n.Params.Count; i++) c.Params[i].Load(n.Params[i].Save());
                     c.Loaded();
                     if (n.TitleCustom) { c.Title = n.Title; c.TitleCustom = true; }
+                    c.Category = n.Category;
                     c.X = n.X + 30; c.Y = n.Y + 30; Graph.Add(c); selection.Clear(); selection.Add(c); Fire();
                 });
                 menu.Items.Add(new ToolStripSeparator());
@@ -606,7 +661,7 @@ namespace AppToMic
             foreach (var e in NodeTypes.All)
             {
                 if (from == null) { fits[e.Type] = true; continue; }
-                try { var probe = NodeTypes.Create(e.Type); fits[e.Type] = new[] { 0, 2, 3, 1 }.Any(pt => Graph.Fits(from, probe, pt, fromPort)); }
+                try { var probe = NodeTypes.Create(e.Type); fits[e.Type] = new[] { 0, 2, 3, 1 }.Concat(Enumerable.Range(Node.BitPort, 16)).Any(pt => Graph.Fits(from, probe, pt, fromPort)); }
                 catch { fits[e.Type] = false; }
             }
             var types = NodeTypes.All.Where(e => fits[e.Type]).ToList();
@@ -673,6 +728,19 @@ namespace AppToMic
         }
 
         // Rename a node; an empty name goes back to the default one.
+        // Puts the selected controls into a category of the Controls page ("Planes", or "Planes/Fine tuning" for one inside another).
+        void SetCategory(Node n)
+        {
+            var nodes = selection.Where(x => x.IsControl).ToList();
+            if (nodes.Count == 0) return;
+            string now = (n.IsControl ? n : nodes[0]).Category;
+            var text = Theme.Prompt(FindForm(), "Controls category  (inside another: Outer/Inner, empty: none)", now, "OK");
+            if (text == null) return;
+            text = Node.CleanCategory(text);
+            foreach (var x in nodes) x.Category = text;
+            Fire(); Invalidate();
+        }
+
         public void Rename(Node n)
         {
             using (var f = new Form())

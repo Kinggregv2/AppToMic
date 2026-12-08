@@ -50,6 +50,27 @@ namespace AppToMic
         }
 
         // Darken a form and everything on it (including controls added later), plus its title bar.
+        // A one-line text box with OK / Cancel. Returns the text, or null if cancelled.
+        public static string Prompt(IWin32Window owner, string title, string text, string okText)
+        {
+            using (var f = new Form())
+            {
+                f.Text = title; f.StartPosition = owner != null ? FormStartPosition.CenterParent : FormStartPosition.CenterScreen; f.Size = new Size(420, 140);
+                f.MinimizeBox = false; f.MaximizeBox = false; f.ShowInTaskbar = false; f.FormBorderStyle = FormBorderStyle.FixedDialog;
+                f.Font = new Font("Segoe UI", 9.5f);
+                var box = new TextBox { Dock = DockStyle.Top, Text = text ?? "" };
+                var bar = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, FlowDirection = FlowDirection.RightToLeft, Padding = new Padding(6) };
+                var ok = new Button { Text = okText ?? "OK", AutoSize = true, DialogResult = DialogResult.OK };
+                var cancel = new Button { Text = "Cancel", AutoSize = true, DialogResult = DialogResult.Cancel };
+                bar.Controls.Add(cancel); bar.Controls.Add(ok);
+                f.Controls.Add(box); f.Controls.Add(bar); f.Padding = new Padding(10);
+                f.AcceptButton = ok; f.CancelButton = cancel;
+                Apply(f);
+                box.SelectAll();
+                return f.ShowDialog(owner) == DialogResult.OK ? box.Text : null;
+            }
+        }
+
         public static void Apply(Form f)
         {
             f.BackColor = Back; f.ForeColor = Text;

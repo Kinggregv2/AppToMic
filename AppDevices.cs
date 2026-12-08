@@ -165,14 +165,53 @@ namespace AppToMic
         }
 
         // virtual cables: each one has a playback end (we write into it) and a recording end (the app's mic)
-        public static List<Option> CableList() { return Cables(); }
+        // named false: the drivers' own names, without the names given in App to Mic
+        public static List<Option> CableList(bool named = true) { return PairCables(Audio.GetDevices(Audio.RENDER), Audio.GetDevices(Audio.CAPTURE), named); }
         static List<Option> Cables() { return PairCables(Audio.GetDevices(Audio.RENDER), Audio.GetDevices(Audio.CAPTURE)); }
+
+        // ---- names you give cables inside App to Mic ("CABLE-A" → "Discord"). The drivers keep their own names in Windows.
+        static readonly string NamesFile = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AppToMic", "cable-names.txt");
+
+        public static Dictionary<string, string> CableNames()
+        {
+            var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                if (System.IO.File.Exists(NamesFile))
+                    foreach (var line in System.IO.File.ReadAllLines(NamesFile))
+                    {
+                        int t = line.IndexOf('\t');
+                        if (t > 0 && line.Length > t + 1) d[line.Substring(0, t)] = line.Substring(t + 1);
+                    }
+            }
+            catch { }
+            return d;
+        }
+
+        // name "" or null: back to the driver's own name
+        public static void SetCableName(string cable, string name)
+        {
+            var d = CableNames();
+            name = (name ?? "").Replace('\t', ' ').Trim();
+            if (name.Length == 0) d.Remove(cable); else d[cable] = name;
+            try
+            {
+                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(NamesFile));
+                System.IO.File.WriteAllLines(NamesFile, d.Select(kv => kv.Key + "\t" + kv.Value));
+            }
+            catch { }
+        }
+
+        public static string NameOf(string cable)
+        {
+            string n; return CableNames().TryGetValue(cable, out n) ? n + "  (" + cable + ")" : cable;
+        }
 
         // Recognised naming styles:
         //   VB-Audio            "CABLE-A Input (VB-Audio Cable A)"  ↔ "CABLE-A Output (VB-Audio Cable A)"
         //   Virtual-Cables      "Speakers (Virtual Cable 03)"       ↔ "Microphone (Virtual Cable 03)"  (same device in brackets)
         //   Virtual Audio Cable "Line 1 (Virtual Audio Cable)"      ↔ "Line 1 (Virtual Audio Cable)"   (identical names)
-        public static List<Option> PairCables(List<DeviceInfo> renders, List<DeviceInfo> caps)
+        public static List<Option> PairCables(List<DeviceInfo> renders, List<DeviceInfo> caps, bool named = true)
         {
             var list = new List<Option>();
             var used = new HashSet<string>();
@@ -199,6 +238,8 @@ namespace AppToMic
                 if (r.Name.IndexOf("Virtual Audio Cable", StringComparison.OrdinalIgnoreCase) >= 0)
                     add(r, caps.FirstOrDefault(x => string.Equals(x.Name, r.Name, StringComparison.OrdinalIgnoreCase)), r.Name);
             }
+            var names = named ? CableNames() : new Dictionary<string, string>();
+            foreach (var o in list) { string n; if (names.TryGetValue(o.Label, out n)) o.Label = n + "  (" + o.Label + ")"; }
             return list.OrderBy(o => o.Label, StringComparer.OrdinalIgnoreCase).ToList();
         }
 
@@ -250,16 +291,29 @@ namespace AppToMic
             Remember(exe, false);
         }
 
+        // Called on the sound thread: switching an app's microphone talks to Windows' audio policy, which would make the
+        // sound stutter there, so it is done on a worker thread (whatever the green input says by then).
         public override void OnEnableChanged(bool on)
         {
-            if (on) Apply(); else { Release(); Info = "Off: " + app.Key + " uses its normal mic"; }
+            System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+            {
+                lock (switching)
+                {
+                    if (worker == null) return;   // stopped meanwhile
+                    if (Enabled) Apply(); else { Release(); Info = "Off: " + app.Key + " uses its normal mic"; }
+                }
+            });
         }
+        readonly object switching = new object();
 
         public override void Watch()
         {
             var w = worker;
             if (w != null && w.Error != null) Error = w.Error;
             if (Enabled && worker != null) Apply();   // the app may have (re)started: switch its new processes too
+            // a cable renamed in "Virtual cables" shows its new name here too
+            var now = Cables().FirstOrDefault(c => c.Key == cable.Key);
+            if (now != null && now.Label != cable.Label) cable.Label = now.Label;
         }
 
         public override void Process(float[] input, float[] output)

@@ -2,6 +2,7 @@
 // installing the free VB-CABLE, and installing A+B / C+D from the zip VB-Audio gives you after checkout
 // (those two are "pay what you want" and can only be obtained from their shop).
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing;
@@ -45,32 +46,38 @@ namespace AppToMic
             FormClosed += delegate { refresh.Dispose(); };
         }
 
+        string shown;
+
         void Fill()
         {
             var renders = Audio.GetDevices(Audio.RENDER);
-            var pairs = AppOutputNode.CableList();
+            var raw = AppOutputNode.CableList(false);   // the drivers' own names: what names given here are kept under
+            var names = AppOutputNode.CableNames();
+            Func<string, Option> pairOf = slot => raw.FirstOrDefault(o => o.Label.Equals(slot, StringComparison.OrdinalIgnoreCase) || o.Label.StartsWith(slot + " (", StringComparison.OrdinalIgnoreCase));
+            string key = string.Join("|", Slots.Select(sl => sl + "=" + renders.Any(d => d.Name.StartsWith(sl + " Input", StringComparison.OrdinalIgnoreCase))))
+                         + "|" + string.Join("|", raw.Select(o => o.Label)) + "|" + string.Join("|", names.Select(kv => kv.Key + "=" + kv.Value));
+            if (key == shown) return;   // rebuilt only when something changed, so buttons don't vanish under the mouse
+            shown = key;
             list.SuspendLayout();
             list.Controls.Clear();
             list.Controls.Add(new Label { Text = "VB-Audio cables", AutoSize = true, Font = new Font(Font, FontStyle.Bold), Margin = new Padding(0, 0, 0, 6) });
+            var mine = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var slot in Slots)
             {
                 bool have = renders.Any(d => d.Name.StartsWith(slot + " Input", StringComparison.OrdinalIgnoreCase));
                 string pack = slot == "CABLE" ? "VB-CABLE (free)" : slot == "CABLE-A" || slot == "CABLE-B" ? "VB-CABLE A+B" : "VB-CABLE C+D";
-                list.Controls.Add(new Label
-                {
-                    AutoSize = true, Margin = new Padding(8, 2, 0, 2),
-                    Text = (have ? "✓  " : "–  ") + slot + "    " + (have ? "installed" : "not installed (" + pack + ")"),
-                    ForeColor = have ? Theme.Good : SystemColors.GrayText,
-                });
+                var pair = have ? pairOf(slot) : null;
+                if (pair != null) mine.Add(pair.Label);
+                AddRow(have ? "✓  " + slot + "    installed" : "–  " + slot + "    not installed (" + pack + ")", have, pair == null ? null : pair.Label, names);
             }
-            var others = pairs.Where(o => !o.Label.StartsWith("CABLE", StringComparison.OrdinalIgnoreCase)).ToList();
+            var others = raw.Where(o => !mine.Contains(o.Label)).ToList();
             if (others.Count > 0)
             {
                 list.Controls.Add(new Label { Text = "Other virtual cables found", AutoSize = true, Font = new Font(Font, FontStyle.Bold), Margin = new Padding(0, 12, 0, 6) });
-                foreach (var o in others) list.Controls.Add(new Label { Text = "✓  " + o.Label, AutoSize = true, ForeColor = Theme.Good, Margin = new Padding(8, 2, 0, 2) });
+                foreach (var o in others) AddRow("✓  " + o.Label, true, o.Label, names);
             }
             list.ResumeLayout();
-            note.Text = "Each app you give its own microphone (App output) needs its own cable. A+B and C+D are paid (from €5) at VB-Audio; Virtual-Cables is a free third-party project you install yourself.";
+            if (note.Text.Length == 0) note.Text = "Each app you give its own microphone (App output) needs its own cable. A+B and C+D are paid (from €5) at VB-Audio; Virtual-Cables is a free third-party project you install yourself.";
         }
 
         // Install A+B or C+D (or VB-CABLE) from a zip downloaded from VB-Audio. Only installers signed by VB-Audio are run.
@@ -108,6 +115,31 @@ namespace AppToMic
                 Say(msg, col);
             }) { IsBackground = true };
             th.Start();
+        }
+
+        // one cable: its state, the name given to it in App to Mic, and Rename (names live in App to Mic only:
+        // Windows and other apps keep showing the driver's own name)
+        void AddRow(string text, bool have, string cable, Dictionary<string, string> names)
+        {
+            var row = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(8, 0, 0, 0) };
+            string given;
+            if (cable != null && names.TryGetValue(cable, out given)) text += "    called \"" + given + "\"";
+            row.Controls.Add(new Label { Text = text, AutoSize = true, ForeColor = have ? Theme.Good : SystemColors.GrayText, Margin = new Padding(0, 6, 8, 0) });
+            if (cable != null)
+            {
+                var b = new Button { Text = "Rename", AutoSize = true, MinimumSize = new Size(0, 24) };
+                b.Click += delegate
+                {
+                    string now; names.TryGetValue(cable, out now);
+                    var name = Theme.Prompt(this, "Name for " + cable + "  (empty: its own name)", now ?? "", "Rename");
+                    if (name == null) return;
+                    AppOutputNode.SetCableName(cable, name);
+                    Say(name.Trim().Length > 0 ? "Renamed. App output nodes show \"" + name.Trim() + "\" (other apps still see the driver's name)." : "Back to its own name.", Theme.Good);
+                    Fill();
+                };
+                row.Controls.Add(b);
+            }
+            list.Controls.Add(row);
         }
 
         void Say(string text, Color c)
