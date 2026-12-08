@@ -876,11 +876,16 @@ namespace AppToMic
             if (File.Exists(path)) File.Replace(tmp, path, null); else File.Move(tmp, path);
         }
 
-        public static Graph Load(string path)
+        public static Graph Load(string path) { return Parse(File.ReadAllLines(path)); }
+
+        // a layout given as text (the starter layouts)
+        public static Graph FromText(string text) { return Parse(text.Replace("\r\n", "\n").Split('\n')); }
+
+        static Graph Parse(IEnumerable<string> lines)
         {
             var g = new Graph { loading = true };
             var byId = new Dictionary<int, Node>();
-            foreach (var line in File.ReadAllLines(path))
+            foreach (var line in lines)
               try   // a line that can't be read is skipped (and counted) instead of losing the whole layout
               {
                 var parts = line.Split('\t');

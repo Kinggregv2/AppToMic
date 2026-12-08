@@ -23,7 +23,7 @@ namespace AppToMic
         readonly Engine engine = new Engine();
         Graph graph;
         readonly NodeEditor editor = new NodeEditor();
-        readonly Button installBtn = new Button(), tabNodes = new Button(), tabControls = new Button(), cablesBtn = new Button(), speechBtn = new Button(), importBtn = new Button(), exportBtn = new Button();
+        readonly Button installBtn = new Button(), tabNodes = new Button(), tabControls = new Button(), cablesBtn = new Button(), speechBtn = new Button(), examplesBtn = new Button(), importBtn = new Button(), exportBtn = new Button();
         readonly FlowLayoutPanel controlsPage = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(16), Visible = false };
         readonly Label noControls = new Label { AutoSize = true, Margin = new Padding(4) };
         readonly System.Windows.Forms.Timer controlsTick = new System.Windows.Forms.Timer { Interval = 250 };
@@ -54,14 +54,15 @@ namespace AppToMic
             status.AutoSize = true; status.Margin = new Padding(10, 9, 3, 3);
             cablesBtn.Text = "Virtual cables"; cablesBtn.AutoSize = true; cablesBtn.MinimumSize = new Size(0, 30); cablesBtn.Margin = new Padding(16, 3, 3, 3);
             cablesBtn.Click += delegate { using (var w = new CablesWindow(InstallCable)) w.ShowDialog(this); };
-            importBtn.Text = "Import…"; exportBtn.Text = "Export…";
+            importBtn.Text = "Import…"; exportBtn.Text = "Export…"; examplesBtn.Text = "Examples…";
             speechBtn.Text = "Speech engine"; speechBtn.AutoSize = true; speechBtn.MinimumSize = new Size(0, 30);
             speechBtn.Click += delegate { using (var w = new SpeechSetupWindow()) w.ShowDialog(this); };
-            foreach (var b in new[] { importBtn, exportBtn }) { b.AutoSize = true; b.MinimumSize = new Size(0, 30); }
+            foreach (var b in new[] { examplesBtn, importBtn, exportBtn }) { b.AutoSize = true; b.MinimumSize = new Size(0, 30); }
+            examplesBtn.Click += delegate { ShowExamples(); };
             importBtn.Margin = new Padding(16, 3, 3, 3);
             importBtn.Click += delegate { ImportLayout(); };
             exportBtn.Click += delegate { ExportLayout(); };
-            bar.Controls.Add(cablesBtn); bar.Controls.Add(speechBtn); bar.Controls.Add(importBtn); bar.Controls.Add(exportBtn); bar.Controls.Add(installBtn); bar.Controls.Add(status);
+            bar.Controls.Add(cablesBtn); bar.Controls.Add(speechBtn); bar.Controls.Add(examplesBtn); bar.Controls.Add(importBtn); bar.Controls.Add(exportBtn); bar.Controls.Add(installBtn); bar.Controls.Add(status);
 
             help = new Label
             {
@@ -393,6 +394,29 @@ namespace AppToMic
                 try { graph.Save(d.FileName); SetStatus("Exported to " + Path.GetFileName(d.FileName), Theme.Good); }
                 catch (Exception e) { SetStatus("Export failed: " + e.Message, Theme.Bad); }
             }
+        }
+
+        // starter layouts: pick one, confirm, and it replaces the current layout
+        void ShowExamples()
+        {
+            var menu = new ContextMenuStrip { ShowImageMargin = false };
+            foreach (var ex in Examples.All)
+            {
+                var e = ex;
+                var item = new ToolStripMenuItem(e.Name) { ToolTipText = e.About, Font = new Font(Font, FontStyle.Bold) };
+                item.Click += delegate
+                {
+                    Graph loaded;
+                    try { loaded = Graph.FromText(e.Layout); }
+                    catch (Exception x) { SetStatus("Couldn't open the example: " + x.Message, Theme.Bad); return; }
+                    var answer = MessageBox.Show(this, e.About + "\n\nReplace your current layout with the example \"" + e.Name + "\"? Export first if you want to keep the current one.",
+                        "Examples", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                    if (answer == DialogResult.Yes) ApplyLayout(loaded, "example \"" + e.Name + "\"");
+                };
+                menu.Items.Add(item);
+                menu.Items.Add(new ToolStripLabel(e.About) { ForeColor = SystemColors.GrayText, AutoSize = false, Width = 380, Height = 36, TextAlign = ContentAlignment.TopLeft, Margin = new Padding(12, 0, 0, 6) });
+            }
+            menu.Show(examplesBtn, new Point(0, examplesBtn.Height));
         }
 
         void ImportLayout()

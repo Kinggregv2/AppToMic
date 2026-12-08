@@ -91,6 +91,8 @@ namespace AppToMic
             E("number", "Number (0–65535)", "Numbers", () => new NumberNode()),
             E("random", "Random number (min–max)", "Numbers", () => new RandomNode()),
             E("nummath", "Math (add, subtract, multiply)", "Numbers", () => new NumMathNode()),
+            E("compare", "Compare (number → on/off)", "Numbers", () => new CompareNode()),
+            E("loudness", "Loudness → number", "Numbers", () => new LoudnessNode()),
             E("numsplit", "Number → 16 on/off", "Numbers", () => new NumSplitNode()),
             E("numjoin", "16 on/off → number", "Numbers", () => new NumJoinNode()),
         };
