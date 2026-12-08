@@ -16,31 +16,65 @@ namespace AppToMic
             for (int i = 15, j = 0; i >= 0; i--) { c[j++] = ((v >> i) & 1) != 0 ? '1' : '0'; if (i % 4 == 0 && i > 0) c[j++] = ' '; }
             return new string(c);
         }
+        // "50 %", "$-20", " 7 " → the number in it ("50", "-20", "7")
+        public static string Digits(string s)
+        {
+            var sb = new System.Text.StringBuilder();
+            foreach (char c in s ?? "") if (char.IsDigit(c) || (c == '-' && sb.Length == 0)) sb.Append(c);
+            return sb.ToString();
+        }
     }
 
     // A number you set: drag it in the node, type it, or use its slider on the Controls page.
+    // "Slider from" / "Slider to" set what the slider shows (say 0–100, or −100–100) and "Unit" what is written
+    // with it (%, dB, °, $…). What goes out of the wire counts from 0 at the bottom of the slider: with −100–100,
+    // −100 sends 0 and 100 sends 200. (Layouts from before these settings: 0–65535, so nothing changes.)
     class NumberNode : Node
     {
         public override bool BypassWhenOff { get { return false; } }
-        public readonly Param Value;
+        public readonly Param Value, From, To, UnitText, UnitPos;
 
         public NumberNode()
         {
             HasInput = false; OutKind = PortKind.Number;
-            Value = F("Value", 0, Num16.Max, 0, "", 0);
+            // wide until the range below is applied (in Loaded / at start), so a saved value below 0 isn't cut off while loading
+            Value = F("Value", -Num16.Max, 2 * Num16.Max, 0, "", 0);
+            Value.FromNumber = n => Low + n;   // a number wired into Value counts from the bottom of the slider, like the output
             Button("Type a number…", () =>
             {
                 string s = Theme.Prompt(Form.ActiveForm, Title, ((int)Value.Value).ToString(), "OK");
                 int v;
-                if (s != null && int.TryParse(s.Trim(), out v)) Value.Value = v & 0xFFFF;
+                if (s != null && int.TryParse(Num16.Digits(s), out v)) Value.Value = v;
             });
+            From = F("Slider from", -Num16.Max, Num16.Max, 0, "", 0);
+            To = F("Slider to", -Num16.Max, Num16.Max, Num16.Max, "", 0);
+            UnitText = Text("Unit", "(none: click to add %, dB, °, $…)");
+            UnitPos = Choice("Unit goes", () => new List<Option> { new Option("after", "after the number (50 %)"), new Option("before", "before the number ($50)") }, "after", "after the number (50 %)");
+            Action apply = () => ApplyRange();
+            From.OnChanged = apply; To.OnChanged = apply; UnitText.OnChanged = apply; UnitPos.OnChanged = apply;
         }
+
+        public int Low { get { return (int)Math.Round(Math.Min(From.Value, To.Value)); } }
+        public int High { get { return Math.Min((int)Math.Round(Math.Max(From.Value, To.Value)), Low + Num16.Max); } }   // at most 65536 steps
+
+        // the slider's ends and unit onto the Value setting (and the Controls page, which reads them from there)
+        public void ApplyRange()
+        {
+            string unit = (UnitText.Key ?? "").Replace("\r", "").Replace("\n", " ").Trim();
+            bool before = UnitPos.Key == "before";
+            if (Value.Min != Low || Value.Max != High) { Value.Min = Low; Value.Max = High; Value.Value = Value.Value; }
+            Value.Unit = unit; Value.UnitBefore = before;
+        }
+
+        public override void Loaded() { ApplyRange(); }
+        public override void Start() { ApplyRange(); }
 
         public override void Process(float[] input, float[] output)
         {
             Array.Clear(output, 0, output.Length);
-            Num = Enabled ? (int)Math.Round(Value.Value) & 0xFFFF : 0;
-            Info = Enabled ? Num16.Bits(Num) : "Off: sends 0";
+            ApplyRange();
+            Num = Enabled ? ((int)Math.Round(Value.Value) - Low) & 0xFFFF : 0;
+            Info = !Enabled ? "Off: sends 0" : Low == 0 ? Num16.Bits(Num) : "sends " + Num + "  (" + Value.Display() + ")";
         }
     }
 

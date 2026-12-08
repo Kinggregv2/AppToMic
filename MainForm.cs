@@ -251,21 +251,21 @@ namespace AppToMic
             var box = new FlowLayoutPanel { Size = new Size(452, 84), FlowDirection = FlowDirection.TopDown, WrapContents = false };
             var title = new Label { Text = node.Title, AutoSize = true, Font = new Font(Font.FontFamily, 11f), Margin = new Padding(2, 2, 2, 4) };
             var row = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0) };
-            var bar = new TrackBar { Width = 340, Minimum = 0, Maximum = Num16.Max, SmallChange = 1, LargeChange = 256, TickStyle = TickStyle.None, Value = (int)p.Value, Margin = new Padding(0, 0, 8, 0) };
-            var input = new TextBox { Width = 80, Text = ((int)p.Value).ToString(), Margin = new Padding(0, 6, 0, 0) };
+            var bar = new TrackBar { Width = 340, Minimum = (int)p.Min, Maximum = (int)p.Max, SmallChange = 1, LargeChange = Math.Max(1, (int)(p.Max - p.Min) / 64), TickStyle = TickStyle.None, Value = (int)p.Value, Margin = new Padding(0, 0, 8, 0) };
+            var input = new TextBox { Width = 100, Text = p.Display(), Margin = new Padding(0, 6, 0, 0) };
             bar.Tag = new object[] { node, input };
             bar.ValueChanged += delegate
             {
                 if ((int)p.Value == bar.Value) return;
                 p.Value = bar.Value;
-                if (!input.Focused) input.Text = bar.Value.ToString();
+                if (!input.Focused) input.Text = p.Display();
                 saveSoon.Stop(); saveSoon.Start();
             };
             Action typed = () =>
             {
                 int v;
-                if (int.TryParse(input.Text.Trim(), out v)) { p.Value = v & 0xFFFF; bar.Value = (int)p.Value; saveSoon.Stop(); saveSoon.Start(); }
-                input.Text = ((int)p.Value).ToString();
+                if (int.TryParse(Num16.Digits(input.Text), out v)) { p.Value = v; bar.Value = (int)p.Value; saveSoon.Stop(); saveSoon.Start(); }   // "50 %" or "50"
+                input.Text = p.Display();
             };
             input.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; typed(); } };
             input.LostFocus += delegate { typed(); };
@@ -280,9 +280,11 @@ namespace AppToMic
         {
             var parts = (object[])t.Tag;
             var node = (NumberNode)parts[0]; var input = (TextBox)parts[1];
-            int v = (int)node.Value.Value;
-            if (t.Value != v && !t.Capture) t.Value = v;
-            if (!input.Focused && input.Text != v.ToString()) input.Text = v.ToString();
+            var p = node.Value;
+            int v = (int)p.Value;
+            if (t.Minimum != (int)p.Min || t.Maximum != (int)p.Max) t.SetRange((int)p.Min, (int)p.Max);   // the slider's ends changed in the node
+            if (t.Value != v && !t.Capture) t.Value = Math.Max(t.Minimum, Math.Min(t.Maximum, v));
+            if (!input.Focused && input.Text != p.Display()) input.Text = p.Display();
         }
 
         readonly List<ComboBox> langBoxes = new List<ComboBox>();
