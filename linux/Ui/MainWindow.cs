@@ -20,7 +20,7 @@ namespace AppToMic
         readonly Engine engine = new Engine();
         Graph graph;
         readonly NodeEditor editor = new NodeEditor();
-        readonly Btn tabNodes = new Btn("Nodes"), tabControls = new Btn("Controls"), cablesBtn = new Btn("Virtual cables"), speechBtn = new Btn("Speech engine"), importBtn = new Btn("Import…"), exportBtn = new Btn("Export…");
+        readonly Btn tabNodes = new Btn("Nodes"), tabControls = new Btn("Controls"), cablesBtn = new Btn("Virtual cables"), speechBtn = new Btn("Speech engine"), examplesBtn = new Btn("Examples…"), importBtn = new Btn("Import…"), exportBtn = new Btn("Export…");
         readonly WrapPanel controlsPage = new WrapPanel { Margin = new Thickness(16) };
         readonly ScrollViewer controlsScroll = new ScrollViewer { IsVisible = false };
         readonly TextBlock noControls = Skin.Label("", Skin.Dim);
@@ -55,9 +55,10 @@ namespace AppToMic
             speechBtn.Click += async delegate { await new SpeechSetupWindow().ShowDialog(this); };
             importBtn.Margin = new Thickness(16, 0, 0, 0);
             importBtn.Click += delegate { ImportLayout(); };
+            examplesBtn.Click += delegate { ShowExamples(); };
             exportBtn.Click += delegate { ExportLayout(); };
             status.Margin = new Thickness(10, 0, 0, 0);
-            bar.Children.Add(cablesBtn); bar.Children.Add(speechBtn); bar.Children.Add(importBtn); bar.Children.Add(exportBtn); bar.Children.Add(status);
+            bar.Children.Add(cablesBtn); bar.Children.Add(speechBtn); bar.Children.Add(examplesBtn); bar.Children.Add(importBtn); bar.Children.Add(exportBtn); bar.Children.Add(status);
 
             help.Margin = new Thickness(8, 0); help.Height = 26; help.TextTrimming = TextTrimming.CharacterEllipsis;
             var helpRow = new Border { Height = 26, Child = help };
@@ -398,6 +399,35 @@ namespace AppToMic
             if (path == null) return;
             try { graph.Save(path); SetStatus("Exported to " + Path.GetFileName(path), Skin.Good); }
             catch (Exception e) { SetStatus("Export failed: " + e.Message, Skin.Bad); }
+        }
+
+        // starter layouts: pick one, confirm, and it replaces the current layout
+        void ShowExamples()
+        {
+            var panel = new StackPanel { Width = 380 };
+            var fly = new Flyout { Content = panel, Placement = PlacementMode.BottomEdgeAlignedLeft };
+            foreach (var ex in Examples.All)
+            {
+                var e = ex;
+                var b = new Btn { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, BorderThickness = new Thickness(0), Padding = new Thickness(10, 6) };
+                var text = new StackPanel();
+                text.Children.Add(Skin.Label(e.Name, null, Skin.FontSize, true));
+                var about = Skin.Label(e.About, Skin.Dim); about.TextWrapping = TextWrapping.Wrap;
+                text.Children.Add(about);
+                b.Content = text;
+                b.SetColors(Skin.Panel, Skin.Raised2);
+                b.Click += async delegate
+                {
+                    fly.Hide();
+                    Graph loaded;
+                    try { loaded = Graph.FromText(e.Layout); }
+                    catch (Exception x) { SetStatus("Couldn't open the example: " + x.Message, Skin.Bad); return; }
+                    bool yes = await Ui.Confirm(this, "Examples", "Replace your current layout with the example \"" + e.Name + "\"?\n\nExport first if you want to keep the current one.");
+                    if (yes) ApplyLayout(loaded, "example \"" + e.Name + "\"");
+                };
+                panel.Children.Add(b);
+            }
+            fly.ShowAt(examplesBtn);
         }
 
         async void ImportLayout()

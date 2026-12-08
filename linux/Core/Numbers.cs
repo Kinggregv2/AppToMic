@@ -146,4 +146,78 @@ namespace AppToMic
             Info = Num + "  (" + (int)Math.Min(min.Value, max.Value) + "–" + (int)Math.Max(min.Value, max.Value) + ")";
         }
     }
+
+    // Compare: on while A and B (numbers) stand in the chosen relation. With nothing wired to B, its setting is used.
+    class CompareNode : Node
+    {
+        public override bool BypassWhenOff { get { return false; } }
+        readonly Param op, b;
+
+        public CompareNode()
+        {
+            InKind = PortKind.Number; In2 = true; OutKind = PortKind.Binary;
+            op = Choice("On when", () => new List<Option> {
+                new Option("eq", "A = B"), new Option("ne", "A ≠ B"), new Option("gt", "A > B"),
+                new Option("ge", "A ≥ B"), new Option("lt", "A < B"), new Option("le", "A ≤ B") },
+                "gt", "A > B");
+            b = F("B (when nothing is wired to B)", 0, Num16.Max, 50, "", 0);
+        }
+
+        bool BWired() { var g = Owner; if (g == null) return false; lock (g.Lock) return g.Links.Exists(l => l.To == this && l.Port == 2); }
+
+        public override void Process(float[] input, float[] output)
+        {
+            Array.Clear(output, 0, output.Length);
+            int a = NumIn, bv = BWired() ? NumIn2 : (int)Math.Round(b.Value);
+            bool r;
+            switch (op.Key)
+            {
+                case "eq": r = a == bv; break;
+                case "ne": r = a != bv; break;
+                case "ge": r = a >= bv; break;
+                case "lt": r = a < bv; break;
+                case "le": r = a <= bv; break;
+                default: r = a > bv; break;
+            }
+            Bin = r && Enabled;
+            Info = !Enabled ? "Off" : a + " " + op.Label.Substring(2, 1) + " " + bv + "  →  " + (r ? "on" : "off");
+        }
+    }
+
+    // Loudness → number: how loud the sound coming in is, as a number. "Quiet at" and below gives 0,
+    // "Loud at" and above gives "Number when loud", in between it rises evenly with the dB.
+    class LoudnessNode : Node
+    {
+        public override bool BypassWhenOff { get { return false; } }
+        readonly Param quiet, loud, top, release;
+        double level = -100;   // smoothed level, dB
+
+        public LoudnessNode()
+        {
+            OutKind = PortKind.Number;
+            quiet = F("Quiet at", -90, 0, -50, "dB", 0);
+            loud = F("Loud at", -90, 0, -10, "dB", 0);
+            top = F("Number when loud", 1, Num16.Max, 100, "", 0);
+            release = F("Falls back over", 10, 3000, 300, "ms", 0, true);
+        }
+
+        public override void Reset() { level = -100; }
+
+        public override void Process(float[] input, float[] output)
+        {
+            Array.Clear(output, 0, output.Length);
+            double sum = 0;
+            for (int i = 0; i < input.Length; i++) sum += input[i] * input[i];
+            double db = sum > 0 ? 10 * Math.Log10(sum / input.Length) : -100;
+            // rises at once (within this 10 ms block), falls back slowly so it doesn't flicker between words
+            if (db > level) level = db;
+            else level += (db - level) * (1 - Math.Exp(-B * 1000.0 / SR / Math.Max(1, release.Value)));
+            if (!Enabled) { Num = 0; Info = "Off: sends 0"; return; }
+            double lo = Math.Min(quiet.Value, loud.Value), hi = Math.Max(quiet.Value, loud.Value);
+            double t = hi > lo ? (level - lo) / (hi - lo) : (level >= hi ? 1 : 0);
+            t = Math.Max(0, Math.Min(1, t));
+            Num = (int)Math.Round(t * top.Value) & 0xFFFF;
+            Info = (level <= -99 ? "silence" : level.ToString("0") + " dB") + "  →  " + Num;
+        }
+    }
 }
