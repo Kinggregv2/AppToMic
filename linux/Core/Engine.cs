@@ -172,7 +172,11 @@ namespace AppToMic
 
         public float Norm
         {
-            get { return Log ? (float)(Math.Log(v / Min) / Math.Log(Max / Min)) : (v - Min) / (Max - Min); }
+            get
+            {
+                if (Max <= Min) return 0;   // no range (a Number node with "Slider from" = "Slider to"): 0, not 0 ÷ 0
+                return Log ? (float)(Math.Log(v / Min) / Math.Log(Max / Min)) : (v - Min) / (Max - Min);
+            }
             set
             {
                 float n = Math.Max(0, Math.Min(1, value));
