@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -112,13 +113,14 @@ namespace AppToMic
         string shownKey = null;
         readonly List<Btn> switchButtons = new List<Btn>();
         readonly List<ComboBox> langBoxes = new List<ComboBox>();
+        readonly List<Slider> numberSliders = new List<Slider>();
 
         void RefreshControls()
         {
             var nodes = Snapshot();
             List<Link> links; lock (graph.Lock) links = graph.Links.ToList();
-            Func<Node, bool> controllable = n => n is OnOffNode || n is TextInNode || n is LanguageNode;
-            Func<Node, int> kindOrder = n => n is OnOffNode ? 0 : n is LanguageNode ? 1 : 2;   // switches, then languages, then text
+            Func<Node, bool> controllable = n => n is OnOffNode || n is TextInNode || n is LanguageNode || n is NumberNode;
+            Func<Node, int> kindOrder = n => n is OnOffNode ? 0 : n is NumberNode ? 1 : n is LanguageNode ? 2 : 3;   // switches, numbers, languages, text
             // the On/off switch wired into a node's green input, if any
             Func<Node, Node> parentOf = n => links.Where(l => l.To == n && l.Port == 3 && l.From is OnOffNode).Select(l => l.From).FirstOrDefault();
             Func<Node, List<Node>> childrenOf = p => nodes.Where(n => controllable(n) && n.Enabled && parentOf(n) == p)
@@ -136,11 +138,11 @@ namespace AppToMic
             if (key != shownKey)
             {
                 shownKey = key;
-                switchButtons.Clear(); langBoxes.Clear();
+                switchButtons.Clear(); langBoxes.Clear(); numberSliders.Clear();
                 controlsPage.Children.Clear();
                 if (roots.Count == 0)
                 {
-                    noControls.Text = "Nothing here yet. In Nodes, add Logic → On/off, Speech → Language or Inputs → Text input; right-click → Rename… to name it.";
+                    noControls.Text = "Nothing here yet. In Nodes, add Logic → On/off, Numbers → Number, Speech → Language or Inputs → Text input; right-click → Rename… to name it.";
                     controlsPage.Children.Add(noControls);
                 }
                 foreach (var r in roots)
@@ -162,6 +164,7 @@ namespace AppToMic
             }
             foreach (var b in switchButtons) PaintSwitch(b);
             foreach (var c in langBoxes) SyncLanguage(c);
+            foreach (var s in numberSliders) SyncNumber(s);
         }
 
         void SaveSoon() { saveSoon.Stop(); saveSoon.Start(); }
@@ -174,6 +177,50 @@ namespace AppToMic
             var items = (List<Option>)c.ItemsSource;
             for (int i = 0; i < items.Count; i++)
                 if (items[i].Key == p.Key) { if (c.SelectedIndex != i) c.SelectedIndex = i; return; }
+        }
+
+        // Number: name, a slider (0–65535) and a box to type the exact value
+        Control MakeNumber(NumberNode node)
+        {
+            var p = node.Value;
+            var box = new StackPanel { Width = 452, Height = 84 };
+            var title = Skin.Label(node.Title, null, 14.7);
+            title.Margin = new Thickness(2, 2, 2, 4);
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            var slider = new Slider { Width = 340, Minimum = 0, Maximum = Num16.Max, SmallChange = 1, LargeChange = 256, IsSnapToTickEnabled = true, TickFrequency = 1, Margin = new Thickness(2, 0, 8, 0), Value = p.Value };
+            var input = new TextBox { Width = 80, Text = ((int)p.Value).ToString(), FontSize = Skin.FontSize, VerticalAlignment = VerticalAlignment.Center };
+            slider.Tag = new object[] { node, input };
+            slider.PropertyChanged += (s, e) =>
+            {
+                if (e.Property != RangeBase.ValueProperty) return;
+                int v = (int)Math.Round(slider.Value);
+                if ((int)p.Value == v) return;
+                p.Value = v;
+                if (!input.IsFocused) input.Text = v.ToString();
+                SaveSoon();
+            };
+            Action typed = () =>
+            {
+                int v;
+                if (int.TryParse((input.Text ?? "").Trim(), out v)) { p.Value = v & 0xFFFF; slider.Value = p.Value; SaveSoon(); }
+                input.Text = ((int)p.Value).ToString();
+            };
+            input.KeyDown += (s, e) => { if (e.Key == Key.Enter) { e.Handled = true; typed(); } };
+            input.LostFocus += delegate { typed(); };
+            numberSliders.Add(slider);
+            row.Children.Add(slider); row.Children.Add(input);
+            box.Children.Add(title); box.Children.Add(row);
+            return box;
+        }
+
+        // follow changes made in the node editor
+        static void SyncNumber(Slider s)
+        {
+            var parts = (object[])s.Tag;
+            var node = (NumberNode)parts[0]; var input = (TextBox)parts[1];
+            int v = (int)node.Value.Value;
+            if ((int)Math.Round(s.Value) != v) s.Value = v;
+            if (!input.IsFocused && input.Text != v.ToString()) input.Text = v.ToString();
         }
 
         // Language: name and a list to pick from
@@ -201,6 +248,7 @@ namespace AppToMic
         Control MakeControl(Node n)
         {
             if (n is LanguageNode) return MakeLanguage(n);
+            if (n is NumberNode) return MakeNumber((NumberNode)n);
             var sw = n as OnOffNode;
             if (sw != null)
             {

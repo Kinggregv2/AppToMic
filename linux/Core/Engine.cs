@@ -139,7 +139,8 @@ namespace AppToMic
     // What flows through a port. Audio is processed in blocks; text and languages are delivered as messages;
     // binary is an on/off value updated every block (10 ms).
     // Adding a kind here: also give it a color in NodeEditor.PortColors.
-    enum PortKind { Audio, Text, Language, Binary, Video }
+    // number: a whole number 0–65535 (16 bits), updated every block like binary; it wraps around past either end.
+    enum PortKind { Audio, Text, Language, Binary, Video, Number }
 
     abstract class Node
     {
@@ -164,11 +165,19 @@ namespace AppToMic
         public volatile bool Enabled = true;     // the "on" input every audio processor has; on when nothing is wired to it
         public long Active;                      // when something last went in or out of this node (for the editor's glow)
         internal bool PrevBin, PrevBin2;         // last block's binary outputs, to spot changes
+        // ---- numbers (0–65535), updated every block
+        public volatile int Num, Num2;           // number output(s): main / second
+        public volatile int NumIn, NumIn2;       // number inputs (main / second); several wires into one add up (wrapping)
+        internal int PrevNum, PrevNum2, PrevBits;
+        // ---- one on/off pin per bit: inputs are ports 10–25, outputs are output ports 10–25 (bit 0 = 1 … bit 15 = 32768)
+        public int BitIns, BitOuts;              // how many bit pins (0 or 16)
+        public readonly bool[] BitIn = new bool[16], BitOut = new bool[16];
+        public const int BitPort = 10;
         // Every node has a green "on" input (port 3), on when nothing is wired to it. Off: an audio processor is bypassed
         // (the sound passes unchanged), a source goes silent; other nodes handle it themselves (BypassWhenOff false).
         public virtual bool HasEnable { get { return true; } }
         public bool IsSource { get { return !HasInput || InKind != PortKind.Audio; } }
-        public PortKind KindOut(int fromPort) { return fromPort == 1 ? Out2Kind : OutKind; }
+        public PortKind KindOut(int fromPort) { return fromPort >= BitPort ? PortKind.Binary : fromPort == 1 ? Out2Kind : OutKind; }
         // false for nodes that read Enabled themselves (Switch: on/off; Splitter: A/B) instead of being bypassed
         public virtual bool BypassWhenOff { get { return true; } }
         // ---- text values: a node that holds text (Text input) exposes it, so nodes wired after it can mirror it
@@ -341,12 +350,15 @@ namespace AppToMic
         public readonly List<Node> Nodes = new List<Node>();
         public readonly List<Link> Links = new List<Link>();
         List<Node> order = new List<Node>();
-        Dictionary<Node, List<Link>> incoming = new Dictionary<Node, List<Link>>(), incoming2 = new Dictionary<Node, List<Link>>(), enableIn = new Dictionary<Node, List<Link>>(), outgoing = new Dictionary<Node, List<Link>>();
+        Dictionary<Node, List<Link>> incoming = new Dictionary<Node, List<Link>>(), incoming2 = new Dictionary<Node, List<Link>>(), enableIn = new Dictionary<Node, List<Link>>(), bitIn = new Dictionary<Node, List<Link>>(), outgoing = new Dictionary<Node, List<Link>>();
+
+        // what a binary wire carries right now
+        public static bool BinOf(Link l) { return l.FromPort >= Node.BitPort ? l.From.BitOut[l.FromPort - Node.BitPort] : l.FromPort == 1 ? l.From.Bin2 : l.From.Bin; }
 
         // a binary input is on when any wire into it is on
         static bool AnyOn(List<Link> links)
         {
-            foreach (var l in links) if (l.FromPort == 1 ? l.From.Bin2 : l.From.Bin) return true;
+            foreach (var l in links) if (BinOf(l)) return true;
             return false;
         }
         bool dirty = true;
@@ -378,12 +390,14 @@ namespace AppToMic
             lock (Lock) { if (Nodes.Remove(n)) Nodes.Add(n); }
         }
 
-        // ports: 0 main input, 1 language input, 2 second input ("B"), 3 "on" input of audio processors
+        // ports: 0 main input, 1 language input, 2 second input ("B"), 3 "on" input of audio processors, 10–25 bit pins
         public static bool Fits(Node from, Node to, int port, int fromPort = 0)
         {
-            if (from == to || !from.HasOutput) return false;
-            if (fromPort == 1 && !from.Out2) return false;
+            if (from == to) return false;
+            if (fromPort >= Node.BitPort) { if (fromPort - Node.BitPort >= from.BitOuts) return false; }
+            else if (!from.HasOutput || (fromPort == 1 && !from.Out2)) return false;
             var k = from.KindOut(fromPort);
+            if (port >= Node.BitPort) return port - Node.BitPort < to.BitIns && k == PortKind.Binary;
             if (port == 1) return to.LangIn && k == PortKind.Language;
             if (port == 2) return to.In2 && k == to.InKind;
             if (port == 3) return to.HasEnable && k == PortKind.Binary;
@@ -430,6 +444,7 @@ namespace AppToMic
             incoming2 = Nodes.ToDictionary(n => n, n => Links.Where(l => l.To == n && l.Port == 2).ToList());
             outgoing = Nodes.ToDictionary(n => n, n => Links.Where(l => l.From == n).ToList());
             enableIn = Nodes.ToDictionary(n => n, n => Links.Where(l => l.To == n && l.Port == 3).ToList());
+            bitIn = Nodes.ToDictionary(n => n, n => Links.Where(l => l.To == n && l.Port >= Node.BitPort).ToList());
             var indeg = Nodes.ToDictionary(n => n, n => Links.Count(l => l.To == n));
             var q = new Queue<Node>(Nodes.Where(n => indeg[n] == 0));
             order = new List<Node>();
@@ -458,6 +473,16 @@ namespace AppToMic
                     n.BinIn = AnyOn(incoming[n]);
                     if (n.In2) n.BinIn2 = AnyOn(incoming2[n]);
                 }
+                else if (n.InKind == PortKind.Number)
+                {
+                    n.NumIn = SumNum(incoming[n]);
+                    if (n.In2) n.NumIn2 = SumNum(incoming2[n]);
+                }
+                if (n.BitIns > 0)
+                {
+                    for (int b = 0; b < n.BitIns; b++) n.BitIn[b] = false;
+                    foreach (var l in bitIn[n]) if (BinOf(l)) n.BitIn[l.Port - Node.BitPort] = true;
+                }
                 var en = enableIn[n];
                 bool wasOn = n.Enabled;
                 n.Enabled = en.Count == 0 || AnyOn(en);
@@ -467,7 +492,8 @@ namespace AppToMic
                 {   // switched off by its binary input: a processor passes the sound through untouched, a source is silent
                     if (n.IsSource) Array.Clear(n.Out, 0, n.Out.Length); else Array.Copy(input, n.Out, input.Length);
                     if (n.Out2) Array.Clear(n.Out2Buf, 0, n.Out2Buf.Length);
-                    n.Bin = false; n.Bin2 = false;
+                    n.Bin = false; n.Bin2 = false; n.Num = 0; n.Num2 = 0;
+                    for (int b = 0; b < n.BitOuts; b++) n.BitOut[b] = false;
                 }
                 else
                     try { n.Process(input, n.Out); }
@@ -479,17 +505,34 @@ namespace AppToMic
                 // activity for the editor: sound above a whisper (-50 dB), or an on/off that just changed
                 bool binCh = n.Bin != n.PrevBin, binCh2 = n.Bin2 != n.PrevBin2;
                 n.PrevBin = n.Bin; n.PrevBin2 = n.Bin2;
+                bool numCh = n.Num != n.PrevNum, numCh2 = n.Num2 != n.PrevNum2;
+                n.PrevNum = n.Num; n.PrevNum2 = n.Num2;
+                int bits = 0;
+                for (int b = 0; b < n.BitOuts; b++) if (n.BitOut[b]) bits |= 1 << b;
+                int bitsCh = bits ^ n.PrevBits; n.PrevBits = bits;
                 List<Link> outs;
                 if (outgoing.TryGetValue(n, out outs))
                     foreach (var l in outs)
                     {
                         var k = n.KindOut(l.FromPort);
-                        if (k == PortKind.Audio ? (l.FromPort == 1 ? pk2 : pk) > 0.00316f : k == PortKind.Binary && (l.FromPort == 1 ? binCh2 : binCh)) l.Touch();
+                        bool moved = l.FromPort >= Node.BitPort ? (bitsCh >> (l.FromPort - Node.BitPort) & 1) != 0
+                            : k == PortKind.Audio ? (l.FromPort == 1 ? pk2 : pk) > 0.00316f
+                            : k == PortKind.Binary ? (l.FromPort == 1 ? binCh2 : binCh)
+                            : k == PortKind.Number && (l.FromPort == 1 ? numCh2 : numCh);
+                        if (moved) l.Touch();
                     }
                 pk = Math.Max(pk, pk2);
                 if (float.IsNaN(pk) || float.IsInfinity(pk)) { Array.Clear(outp, 0, outp.Length); Array.Clear(n.Out2Buf, 0, n.Out2Buf.Length); n.Reset(); pk = 0; }
                 if (pk > n.Peak) n.Peak = pk;
             }
+        }
+
+        // numbers on several wires into one input add up, wrapping around at 65536
+        static int SumNum(List<Link> links)
+        {
+            int sum = 0;
+            foreach (var l in links) sum += l.FromPort == 1 ? l.From.Num2 : l.From.Num;
+            return sum & 0xFFFF;
         }
 
         // add up every wire into one input; returns the combined metadata
