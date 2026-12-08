@@ -24,6 +24,10 @@ namespace AppToMic
         readonly WrapPanel controlsPage = new WrapPanel { Margin = new Thickness(16) };
         readonly ScrollViewer controlsScroll = new ScrollViewer { IsVisible = false };
         readonly TextBlock noControls = Skin.Label("", Skin.Dim);
+        // categories of the Controls page: collapsible, one inside another; which are open is remembered
+        readonly StackPanel categoriesPanel = new StackPanel { Margin = new Thickness(16, 0, 16, 16) };
+        readonly HashSet<string> openCats = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        static readonly string OpenCatsFile = Path.Combine(AppPaths.Config, "controls-open.txt");
         readonly TextBlock status = Skin.Label("");
         readonly TextBlock help = Skin.Label(
             "Right-click: add node.   Drag right dot → node: connect.   Drag a value sideways to change it (Shift = fine, double-click = reset).   Del: remove node.", Skin.Dim);
@@ -57,7 +61,10 @@ namespace AppToMic
 
             help.Margin = new Thickness(8, 0); help.Height = 26; help.TextTrimming = TextTrimming.CharacterEllipsis;
             var helpRow = new Border { Height = 26, Child = help };
-            controlsScroll.Content = controlsPage;
+            var controlsAll = new StackPanel();
+            controlsAll.Children.Add(controlsPage); controlsAll.Children.Add(categoriesPanel);
+            controlsScroll.Content = controlsAll;
+            try { if (File.Exists(OpenCatsFile)) foreach (var l in File.ReadAllLines(OpenCatsFile)) openCats.Add(l); } catch { }
 
             var pages = new Panel();
             pages.Children.Add(editor); pages.Children.Add(controlsScroll);
@@ -144,22 +151,23 @@ namespace AppToMic
             var sb = new System.Text.StringBuilder();
             Action<Node, int> walk = null;
             walk = (n, depth) => { sb.Append(n.Id).Append(':').Append(depth).Append(':').Append(n.Title).Append('|'); foreach (var c in childrenOf(n)) walk(c, depth + 1); };
-            foreach (var r in roots) walk(r, 0);
+            foreach (var r in roots) { sb.Append('[').Append(r.Category).Append(']'); walk(r, 0); }
+            foreach (var c in openCats.OrderBy(x => x, StringComparer.OrdinalIgnoreCase)) sb.Append("open:").Append(c).Append('|');
             string key = sb.ToString();
 
             if (key != shownKey)
             {
                 shownKey = key;
                 switchButtons.Clear(); langBoxes.Clear(); numberSliders.Clear();
-                controlsPage.Children.Clear();
+                controlsPage.Children.Clear(); categoriesPanel.Children.Clear();
                 if (roots.Count == 0)
                 {
-                    noControls.Text = "Nothing here yet. In Nodes, add Logic → On/off, Numbers → Number, Speech → Language or Inputs → Text input; right-click → Rename… to name it.";
+                    noControls.Text = "Nothing here yet. In Nodes, add Logic → On/off, Numbers → Number, Speech → Language or Inputs → Text input; right-click → Rename… to name it, Controls category… to group it.";
                     controlsPage.Children.Add(noControls);
                 }
-                foreach (var r in roots)
+                // each top-level item gets a column; whatever it switches is stacked below it
+                Func<Node, Control> columnOf = r =>
                 {
-                    // each top-level item gets a column; whatever it switches is stacked below it
                     var column = new StackPanel { Margin = new Thickness(4) };
                     Action<Node, int> add = null;
                     add = (n, depth) =>
@@ -171,12 +179,56 @@ namespace AppToMic
                         foreach (var c in childrenOf(n)) add(c, depth + 1);
                     };
                     add(r, 0);
-                    controlsPage.Children.Add(column);
-                }
+                    return column;
+                };
+                foreach (var r in roots.Where(x => x.Category.Length == 0)) controlsPage.Children.Add(columnOf(r));
+
+                // categories: a header to open / close each; its controls and the categories inside it below, indented.
+                // A closed category's controls aren't built at all.
+                Func<string, string, bool> inside = (cat, path) => cat.Equals(path, StringComparison.OrdinalIgnoreCase) || cat.StartsWith(path + "/", StringComparison.OrdinalIgnoreCase);
+                Action<Panel, string, string> addCategory = null;
+                addCategory = (into, path, name) =>
+                {
+                    bool open = openCats.Contains(path);
+                    int count = roots.Count(x => inside(x.Category, path));
+                    var head = new Btn((open ? "▾  " : "▸  ") + name + "   (" + count + ")")
+                    { HorizontalAlignment = HorizontalAlignment.Left, HorizontalContentAlignment = HorizontalAlignment.Left, MinWidth = 300, Margin = new Thickness(4, 6, 4, 2) };
+                    head.Click += delegate
+                    {
+                        if (!openCats.Remove(path)) openCats.Add(path);
+                        try { Directory.CreateDirectory(AppPaths.Config); File.WriteAllLines(OpenCatsFile, openCats); } catch { }
+                        RefreshControls();
+                    };
+                    into.Children.Add(head);
+                    if (!open) return;
+                    var body = new StackPanel { Margin = new Thickness(22, 0, 0, 6) };
+                    var own = new WrapPanel();
+                    foreach (var r in roots.Where(x => x.Category.Equals(path, StringComparison.OrdinalIgnoreCase))) own.Children.Add(columnOf(r));
+                    if (own.Children.Count > 0) body.Children.Add(own);
+                    foreach (var sub in SubCategories(roots, path)) addCategory(body, path + "/" + sub, sub);
+                    into.Children.Add(body);
+                };
+                foreach (var top in SubCategories(roots, "")) addCategory(categoriesPanel, top, top);
             }
             foreach (var b in switchButtons) PaintSwitch(b);
             foreach (var c in langBoxes) SyncLanguage(c);
             foreach (var s in numberSliders) SyncNumber(s);
+        }
+
+        // names of the categories directly inside `path` ("" = top level), in alphabetical order
+        static List<string> SubCategories(List<Node> roots, string path)
+        {
+            var names = new List<string>();
+            foreach (var r in roots)
+            {
+                string c = r.Category;
+                if (path.Length > 0) { if (!c.StartsWith(path + "/", StringComparison.OrdinalIgnoreCase)) continue; c = c.Substring(path.Length + 1); }
+                if (c.Length == 0) continue;
+                string first = c.Split('/')[0];
+                if (!names.Contains(first, StringComparer.OrdinalIgnoreCase)) names.Add(first);
+            }
+            names.Sort(StringComparer.CurrentCultureIgnoreCase);
+            return names;
         }
 
         void SaveSoon() { saveSoon.Stop(); saveSoon.Start(); }

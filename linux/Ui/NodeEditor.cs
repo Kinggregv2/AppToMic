@@ -326,6 +326,8 @@ namespace AppToMic
             g.FillRectangle(SystemColors.Window.ToBrush(), r);
             g.FillRectangle((sel ? SystemColors.Highlight : SystemColors.Control).ToBrush(), new Rect(r.X, r.Y, r.Width, HeaderH));
             Txt(g, n.Title, Bold, true, new Rect(r.X + 10, r.Y, r.Width - 20, HeaderH), sel ? SystemColors.HighlightText : SystemColors.ControlText, Near);
+            if (n.Category.Length > 0)   // its place on the Controls page, above the node
+                Txt(g, "▸ " + n.Category, Small, false, new Rect(r.X + 2, r.Y - 16, r.Width - 4, 15), SystemColors.GrayText, Near);
 
             // level meter
             float pk = n.Peak; n.Peak = 0;
@@ -660,6 +662,7 @@ namespace AppToMic
             {
                 if (!selection.Contains(n)) { selection.Clear(); selection.Add(n); }
                 menu.Items.Add(Ui.Item("Rename…", () => Rename(n)));
+                if (selection.Any(x => x.IsControl)) menu.Items.Add(Ui.Item("Controls category…", () => SetCategory(n)));
                 menu.Items.Add(Ui.Item("Reset settings", () =>
                 {
                     foreach (var prm in n.Params) if (prm.Kind == ParamKind.Float || prm.Kind == ParamKind.Toggle) prm.Value = prm.Default;
@@ -676,6 +679,7 @@ namespace AppToMic
                     for (int i = 0; i < n.Params.Count; i++) c.Params[i].Load(n.Params[i].Save());
                     c.Loaded();
                     if (n.TitleCustom) { c.Title = n.Title; c.TitleCustom = true; }
+                    c.Category = n.Category;
                     c.X = n.X + 30; c.Y = n.Y + 30; Graph.Add(c); selection.Clear(); selection.Add(c); Fire();
                 }));
                 menu.Items.Add(new Separator());
@@ -775,6 +779,19 @@ namespace AppToMic
         }
 
         // Rename a node; an empty name goes back to the default one.
+        // Puts the selected controls into a category of the Controls page ("Planes", or "Planes/Fine tuning" for one inside another).
+        async void SetCategory(Node n)
+        {
+            var nodes = selection.Where(x => x.IsControl).ToList();
+            if (nodes.Count == 0) return;
+            string now = (n.IsControl ? n : nodes[0]).Category;
+            var text = await Ui.Prompt(Ui.OwnerOf(this), "Controls category  (inside another: Outer/Inner, empty: none)", now, "OK", false, true);
+            if (text == null) return;
+            text = Node.CleanCategory(text);
+            foreach (var x in nodes) x.Category = text;
+            Fire(); InvalidateVisual();
+        }
+
         public async void Rename(Node n)
         {
             var name = await Ui.Prompt(Ui.OwnerOf(this), "Rename", n.Title, "Rename", false, true);

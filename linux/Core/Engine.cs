@@ -224,6 +224,16 @@ namespace AppToMic
         public float X, Y;
         public string Type, Title;
         public bool TitleCustom;   // renamed by the user (saved with the layout)
+        public string Category = "";   // where its control sits on the Controls page: "Planes" or "Planes/Fine tuning" ("" = top level)
+        // shown on the Controls page (a switch, slider, language list or text box)
+        public bool IsControl { get { return this is OnOffNode || this is NumberNode || this is LanguageNode || this is TextInNode; } }
+
+        // "a / b//c " → "a/b/c"
+        public static string CleanCategory(string c)
+        {
+            if (c == null) return "";
+            return string.Join("/", c.Replace('\t', ' ').Split('/').Select(x => x.Trim()).Where(x => x.Length > 0));
+        }
         public bool HasInput = true, HasOutput = true;
         public PortKind InKind = PortKind.Audio, OutKind = PortKind.Audio;
         public bool LangIn;   // has a second input that takes a language (sets the node's current language)
@@ -660,6 +670,7 @@ namespace AppToMic
                     var parts = new List<string> { "node", n.Id.ToString(), n.Type,
                         n.X.ToString("R", CultureInfo.InvariantCulture), n.Y.ToString("R", CultureInfo.InvariantCulture) };
                     if (n.TitleCustom) parts.Add("#title=" + n.Title.Replace("\t", " "));
+                    if (n.Category.Length > 0) parts.Add("#cat=" + n.Category);
                     foreach (var p in n.Params) parts.Add(p.Name + "=" + p.Save());
                     lines.Add(string.Join("\t", parts));
                 }
@@ -690,6 +701,7 @@ namespace AppToMic
                     for (int i = 5; i < parts.Length; i++)
                     {
                         if (parts[i].StartsWith("#title=")) { n.Title = parts[i].Substring(7); n.TitleCustom = true; continue; }
+                        if (parts[i].StartsWith("#cat=")) { n.Category = Node.CleanCategory(parts[i].Substring(5)); continue; }
                         int eq = parts[i].IndexOf('=');
                         if (eq < 0) continue;
                         var p = n.Params.FirstOrDefault(x => x.Name == parts[i].Substring(0, eq));
