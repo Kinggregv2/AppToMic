@@ -888,7 +888,7 @@ namespace AppToMic
 
         const double C = 343;                       // speed of sound, m/s
         const int MaxPlanes = 100, Harm = 14;
-        readonly Param count, level, mix, distMin, distMax, speedMin, speedMax, pitchMin, pitchMax, durMin, durMax, gapMin, gapMax;
+        readonly Param count, levelMin, levelMax, rumbleMin, rumbleMax, distMin, distMax, speedMin, speedMax, pitchMin, pitchMax, durMin, durMax, gapMin, gapMax;
         readonly Random rnd = new Random();
         readonly Plane[] planes = new Plane[MaxPlanes];
 
@@ -898,6 +898,8 @@ namespace AppToMic
             public double T, Dur;                   // time since start, total time of the pass
             public double F0, V, D, TPass;          // blade-pass pitch, speed, closest distance, time of closest approach
             public double Noise, Lp;                // a little engine rumble
+            public double Gain;                     // its loudness at its closest, picked from the range
+            public double Rumble;                   // how much engine rumble it has (0–1), picked from the range
             public double[] Amp = new double[Harm + 1], Re = new double[Harm + 1], Im = new double[Harm + 1];
             public bool Live;
         }
@@ -906,8 +908,11 @@ namespace AppToMic
         {
             HasInput = false;   // a source: wire its output in next to whatever it should be mixed with
             count = F("Planes at once", 1, MaxPlanes, 3, "", 0);
-            level = F("Loudness", -70, -20, -50, "dB", 0);   // peak level of one plane at its closest
-            mix = F("Engine rumble", 0, 100, 25, "%");
+            // peak level of one plane at its closest, each plane picked from this range
+            levelMin = F("Loudness min", -70, -20, -55, "dB", 0);
+            levelMax = F("Loudness max", -70, -20, -45, "dB", 0);
+            rumbleMin = F("Engine rumble min", 0, 100, 15, "%");
+            rumbleMax = F("Engine rumble max", 0, 100, 35, "%");
             // ranges each new plane is picked from (min above max is fine: they are swapped)
             distMin = F("Distance min", 0.2f, 20, 1, "km", 1);
             distMax = F("Distance max", 0.2f, 20, 6, "km", 1);
@@ -920,6 +925,23 @@ namespace AppToMic
             gapMin = F("Gap between planes min", 0, 120, 0, "s");
             gapMax = F("Gap between planes max", 0, 120, 8, "s");
             for (int i = 0; i < MaxPlanes; i++) { planes[i] = new Plane(); planes[i].Wait = rnd.NextDouble() * 6; }
+        }
+
+        bool oldLayout;
+        public override bool LoadOld(string name, string value)
+        {
+            if (name == "Loudness") { levelMin.Load(value); levelMax.Load(value); }
+            else if (name == "Engine rumble") { rumbleMin.Load(value); rumbleMax.Load(value); }
+            else return false;
+            oldLayout = true;
+            return true;
+        }
+        // a wire into a setting pin, saved when Loudness and Engine rumble were single settings (pins 1 and 2):
+        // Loudness → its min, Engine rumble → its min, everything after them two places further down
+        public override int MapOldPort(int port)
+        {
+            if (!oldLayout || port < SetPort + 2) return port;
+            return port == SetPort + 2 ? SetPort + 3 : port + 2;
         }
 
         // a random value between two settings, whichever way round they are
@@ -941,6 +963,8 @@ namespace AppToMic
                 p.Amp[k] = (0.4 + rnd.NextDouble()) / Math.Pow(k, 0.6 + rnd.NextDouble() * 0.5);
                 double ph = rnd.NextDouble() * 2 * Math.PI; p.Re[k] = Math.Cos(ph); p.Im[k] = Math.Sin(ph);
             }
+            p.Gain = Db((float)Between(levelMin, levelMax));
+            p.Rumble = Between(rumbleMin, rumbleMax) / 100.0;
             p.Live = true;
         }
 
@@ -948,7 +972,7 @@ namespace AppToMic
         {
             Array.Clear(output, 0, output.Length);
             int want = (int)Math.Round(count.Value), live = 0;
-            double gain = Db(level.Value), rumble = mix.Value / 100.0, dt = B / (double)SR;
+            double dt = B / (double)SR;
             for (int pi = 0; pi < MaxPlanes; pi++)
             {
                 var p = planes[pi];
@@ -963,7 +987,7 @@ namespace AppToMic
                 double t = p.T + dt / 2, x = p.V * (t - p.TPass), dist = Math.Sqrt(p.D * p.D + x * x);
                 double cos = -x / dist;                                   // > 0 while approaching
                 double f = p.F0 / (1 - p.V * cos / C);                      // Doppler-shifted blade-pass pitch
-                double a = gain * (p.D / dist) * 3.3;                       // louder when close (3.3: makes "Loudness" ≈ the peak level heard)
+                double a = p.Gain * (p.D / dist) * 3.3;                     // louder when close (3.3: makes "Loudness" ≈ the peak level heard)
                 double pan = 0.5 + 0.45 * (x / dist);                       // drifts from one side to the other
                 double fade = Math.Min(1, Math.Min(p.T / 2, (p.Dur - p.T) / 2));
                 a *= Math.Max(0, fade);
@@ -990,9 +1014,9 @@ namespace AppToMic
                     }
                     double norm = 1 / Math.Sqrt(re * re + im * im); p.Re[k] = re * norm; p.Im[k] = im * norm;
                 }
-                if (rumble > 0)
+                if (p.Rumble > 0)
                 {
-                    double nlp = p.Lp, na = a * rumble * p.Noise * 0.15;
+                    double nlp = p.Lp, na = a * p.Rumble * p.Noise * 0.15;
                     for (int i = 0; i < B; i++)
                     {
                         nlp += ((rnd.NextDouble() * 2 - 1) - nlp) * 0.08;
