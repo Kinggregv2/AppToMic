@@ -371,7 +371,11 @@ namespace AppToMic
             if (Owner != null) Owner.DropMismatched();
         }
 
-        public virtual void Loaded() { }   // after settings were loaded from disk / duplicated
+        public virtual void Loaded() { }
+        // layouts saved by older versions: a setting that no longer exists under that name (true: handled), and the
+        // input a saved wire went to, for nodes whose settings moved
+        public virtual bool LoadOld(string name, string value) { return false; }
+        public virtual int MapOldPort(int port) { return port; }   // after settings were loaded from disk / duplicated
         public readonly List<Param> Params = new List<Param>();
         public readonly float[] Out = new float[Engine.BLOCK * 2];
         public volatile float Peak;
@@ -711,6 +715,7 @@ namespace AppToMic
                         if (eq < 0) continue;
                         var p = n.Params.FirstOrDefault(x => x.Name == parts[i].Substring(0, eq));
                         if (p != null) p.Load(parts[i].Substring(eq + 1));
+                        else n.LoadOld(parts[i].Substring(0, eq), parts[i].Substring(eq + 1));   // a setting since renamed or split
                     }
                     n.Loaded();
                     g.Add(n); byId[n.Id] = n;
@@ -719,7 +724,7 @@ namespace AppToMic
                 {
                     Node a, b;
                     int port = parts.Length >= 4 ? int.Parse(parts[3]) : 0, fromPort = parts.Length >= 5 ? int.Parse(parts[4]) : 0;
-                    if (byId.TryGetValue(int.Parse(parts[1]), out a) && byId.TryGetValue(int.Parse(parts[2]), out b)) g.Connect(a, b, port, fromPort);
+                    if (byId.TryGetValue(int.Parse(parts[1]), out a) && byId.TryGetValue(int.Parse(parts[2]), out b)) g.Connect(a, b, b.MapOldPort(port), fromPort);
                 }
               }
               catch { g.Skipped++; }
