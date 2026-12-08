@@ -88,6 +88,11 @@ namespace AppToMic
             E("onoff", "On/off", "Logic", () => new OnOffNode()),
             E("timer", "On/off timer", "Logic", () => new TimerNode()),
             E("textpass", "Text passthrough (text + on/off in)", "Logic", () => new TextPassNode()),
+            E("number", "Number (0–65535)", "Numbers", () => new NumberNode()),
+            E("random", "Random number (min–max)", "Numbers", () => new RandomNode()),
+            E("nummath", "Math (add, subtract, multiply)", "Numbers", () => new NumMathNode()),
+            E("numsplit", "Number → 16 on/off", "Numbers", () => new NumSplitNode()),
+            E("numjoin", "16 on/off → number", "Numbers", () => new NumJoinNode()),
         };
         public static Node Create(string type)
         {
@@ -880,8 +885,8 @@ namespace AppToMic
         public override string SourceMeta { get { return "Fake planes"; } }
 
         const double C = 343;                       // speed of sound, m/s
-        const int MaxPlanes = 10, Harm = 14;
-        readonly Param count, level, mix;
+        const int MaxPlanes = 100, Harm = 14;
+        readonly Param count, level, mix, distMin, distMax, speedMin, speedMax, pitchMin, pitchMax, durMin, durMax, gapMin, gapMax;
         readonly Random rnd = new Random();
         readonly Plane[] planes = new Plane[MaxPlanes];
 
@@ -901,17 +906,32 @@ namespace AppToMic
             count = F("Planes at once", 1, MaxPlanes, 3, "", 0);
             level = F("Loudness", -70, -20, -50, "dB", 0);   // peak level of one plane at its closest
             mix = F("Engine rumble", 0, 100, 25, "%");
+            // ranges each new plane is picked from (min above max is fine: they are swapped)
+            distMin = F("Distance min", 0.2f, 20, 1, "km", 1);
+            distMax = F("Distance max", 0.2f, 20, 6, "km", 1);
+            speedMin = F("Speed min", 50, 1000, 216, "km/h");
+            speedMax = F("Speed max", 50, 1000, 900, "km/h");
+            pitchMin = F("Engine pitch min", 20, 1000, 60, "Hz", 0, true);
+            pitchMax = F("Engine pitch max", 20, 1000, 400, "Hz", 0, true);
+            durMin = F("Pass length min", 10, 300, 40, "s");
+            durMax = F("Pass length max", 10, 300, 90, "s");
+            gapMin = F("Gap between planes min", 0, 120, 0, "s");
+            gapMax = F("Gap between planes max", 0, 120, 8, "s");
             for (int i = 0; i < MaxPlanes; i++) { planes[i] = new Plane(); planes[i].Wait = rnd.NextDouble() * 6; }
         }
 
+        // a random value between two settings, whichever way round they are
+        double Between(Param a, Param b) { double lo = Math.Min(a.Value, b.Value), hi = Math.Max(a.Value, b.Value); return lo + rnd.NextDouble() * (hi - lo); }
+        double BetweenLog(Param a, Param b) { double lo = Math.Min(a.Value, b.Value), hi = Math.Max(a.Value, b.Value); return lo * Math.Pow(hi / lo, rnd.NextDouble()); }
+
         void Launch(Plane p)
         {
-            // propellers ~60–150 Hz blade-pass, jets/turbines higher; speeds and distances of ordinary traffic
-            p.F0 = rnd.NextDouble() < 0.75 ? 60 + rnd.NextDouble() * 90 : 150 + rnd.NextDouble() * 250;
-            // distant traffic: 1–6 km away, so passes are long and the glide is gentle
-            p.V = 60 + rnd.NextDouble() * 190;
-            p.D = 1000 + rnd.NextDouble() * 5000;
-            p.Dur = 40 + rnd.NextDouble() * 50;
+            // blade-pass pitch (propellers ~60–150 Hz, jets/turbines higher), speed, distance and length of the pass,
+            // each picked from its range; pitch evenly in octaves, so low and high engines are equally likely
+            p.F0 = BetweenLog(pitchMin, pitchMax);
+            p.V = Between(speedMin, speedMax) / 3.6;
+            p.D = Between(distMin, distMax) * 1000;
+            p.Dur = Between(durMin, durMax);
             p.TPass = p.Dur * (0.3 + rnd.NextDouble() * 0.4);
             p.T = 0; p.Noise = 0.5 + rnd.NextDouble(); p.Lp = 0;
             for (int k = 1; k <= Harm; k++)
@@ -952,7 +972,14 @@ namespace AppToMic
                     if (fk > SR * 0.45) break;
                     // air absorbs high frequencies over distance (~5 dB/km at 1 kHz, more above)
                     double absorb = Math.Pow(10, -(dist / 1000) * 5 * Math.Pow(fk / 1000, 1.5) / 20);
-                    double w = 2 * Math.PI * fk / SR, cw = Math.Cos(w), sw = Math.Sin(w), amp = p.Amp[k] * 0.12 * absorb;
+                    double w = 2 * Math.PI * fk / SR, amp = p.Amp[k] * 0.12 * absorb;
+                    if (amp * a < 1e-6)
+                    {   // too quiet to hear (far away, or faded out): just move the phase on
+                        double adv = w * B, ar = Math.Cos(adv), ai = Math.Sin(adv), r0 = p.Re[k];
+                        p.Re[k] = r0 * ar - p.Im[k] * ai; p.Im[k] = r0 * ai + p.Im[k] * ar;
+                        continue;
+                    }
+                    double cw = Math.Cos(w), sw = Math.Sin(w);
                     double re = p.Re[k], im = p.Im[k];
                     for (int i = 0; i < B; i++)
                     {
@@ -972,7 +999,7 @@ namespace AppToMic
                     p.Lp = nlp;
                 }
                 p.T += dt;
-                if (p.T >= p.Dur) { p.Live = false; p.Wait = rnd.NextDouble() * 8; }
+                if (p.T >= p.Dur) { p.Live = false; p.Wait = Between(gapMin, gapMax); }
             }
             Info = live == 0 ? "Next fake plane soon…" : live + " fake plane" + (live == 1 ? "" : "s") + " flying";
         }

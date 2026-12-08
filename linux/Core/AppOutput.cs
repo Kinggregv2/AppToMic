@@ -77,6 +77,7 @@ namespace AppToMic
         void Apply()
         {
             if (app.Key == "" || CaptureId == "") return;
+            lock (switching)
             try
             {
                 int n = Audio.SetAppMicrophone(app.Key, CaptureId);
@@ -91,22 +92,38 @@ namespace AppToMic
 
         void Release()
         {
-            var exe = appliedExe; appliedExe = null;
-            if (exe == null) return;
-            try { Audio.SetAppMicrophone(exe, null); } catch { }
-            Remember(exe, false);
+            lock (switching)
+            {
+                var exe = appliedExe; appliedExe = null;
+                if (exe == null) return;
+                try { Audio.SetAppMicrophone(exe, null); } catch { }
+                Remember(exe, false);
+            }
         }
 
+        // Called on the sound thread: switching an app's microphone runs pactl, which would make the sound stutter
+        // there, so it is done on a worker thread (whatever the green input says by then).
         public override void OnEnableChanged(bool on)
         {
-            if (on) Apply(); else { Release(); Info = "Off: " + app.Key + " uses its normal mic"; }
+            System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+            {
+                lock (switching)
+                {
+                    if (worker == null) return;   // stopped meanwhile
+                    if (Enabled) Apply(); else { Release(); Info = "Off: " + app.Key + " uses its normal mic"; }
+                }
+            });
         }
+        readonly object switching = new object();
 
         public override void Watch()
         {
             var w = worker;
             if (w != null && w.Error != null) Error = w.Error;
             if (Enabled && worker != null) Apply();   // the app may have (re)started or opened a new stream: switch that too
+            // a cable renamed in "Virtual cables" shows its new name here too
+            string name = RenderId.Length > 0 ? Audio.LabelOf(RenderId) : null;
+            if (name != null && name != cable.Label) cable.Label = name;
         }
 
         public override void Process(float[] input, float[] output)

@@ -82,6 +82,7 @@ namespace AppToMic
 
         public override bool BypassWhenOff { get { return false; } }
         public override void Reset() { if (ring != null) Array.Clear(ring, 0, ring.Length); write = 0; filled = 0; }
+        public override void Start() { if (ring == null) ring = new float[SR * MaxSeconds * 2]; }   // 23 MB: not on the sound thread
 
         public override void Process(float[] input, float[] output)
         {

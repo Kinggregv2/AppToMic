@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -23,6 +24,10 @@ namespace AppToMic
         readonly WrapPanel controlsPage = new WrapPanel { Margin = new Thickness(16) };
         readonly ScrollViewer controlsScroll = new ScrollViewer { IsVisible = false };
         readonly TextBlock noControls = Skin.Label("", Skin.Dim);
+        // categories of the Controls page: collapsible, one inside another; which are open is remembered
+        readonly StackPanel categoriesPanel = new StackPanel { Margin = new Thickness(16, 0, 16, 16) };
+        readonly HashSet<string> openCats = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        static readonly string OpenCatsFile = Path.Combine(AppPaths.Config, "controls-open.txt");
         readonly TextBlock status = Skin.Label("");
         readonly TextBlock help = Skin.Label(
             "Right-click: add node.   Drag right dot → node: connect.   Drag a value sideways to change it (Shift = fine, double-click = reset).   Del: remove node.", Skin.Dim);
@@ -34,6 +39,7 @@ namespace AppToMic
         public MainWindow()
         {
             Ui.Main = this;
+            Param.OnUi = Ui.Post;   // numbers wired into settings change option lists on this thread
             Title = "App to Mic";
             Width = 1200; Height = 720; MinWidth = 640; MinHeight = 400;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -55,7 +61,10 @@ namespace AppToMic
 
             help.Margin = new Thickness(8, 0); help.Height = 26; help.TextTrimming = TextTrimming.CharacterEllipsis;
             var helpRow = new Border { Height = 26, Child = help };
-            controlsScroll.Content = controlsPage;
+            var controlsAll = new StackPanel();
+            controlsAll.Children.Add(controlsPage); controlsAll.Children.Add(categoriesPanel);
+            controlsScroll.Content = controlsAll;
+            try { if (File.Exists(OpenCatsFile)) foreach (var l in File.ReadAllLines(OpenCatsFile)) openCats.Add(l); } catch { }
 
             var pages = new Panel();
             pages.Children.Add(editor); pages.Children.Add(controlsScroll);
@@ -71,8 +80,19 @@ namespace AppToMic
             AppMute.RestoreLeftovers();         // volumes left turned down by a crash
             AppOutputNode.RestoreLeftovers();   // apps whose mic was left switched to a cable by a crash
             cablesOk = Audio.EnsureCables();    // the virtual microphone(s): they don't survive a restart of the audio server
-            try { graph = File.Exists(GraphPath) ? Graph.Load(GraphPath) : DefaultGraph(); }
-            catch { graph = DefaultGraph(); }
+            // A layout that can't be read (fully) is never just replaced: a copy of the file is kept first.
+            try
+            {
+                graph = File.Exists(GraphPath) ? Graph.Load(GraphPath) : DefaultGraph();
+                if (graph.Nodes.Count == 0 && graph.Skipped > 0)
+                { loadProblem = "Your layout couldn't be read, so the default one is shown. Copy of the file as it was: " + KeepCopy(); graph = DefaultGraph(); }
+                else if (graph.Skipped > 0) loadProblem = graph.Skipped + " line(s) of your layout couldn't be read and were skipped. Copy of the file as it was: " + KeepCopy();
+            }
+            catch (Exception e)
+            {
+                loadProblem = "Your layout couldn't be read (" + e.Message + "), so the default one is shown. Copy of the file as it was: " + KeepCopy();
+                graph = DefaultGraph();
+            }
             editor.Graph = graph;
             editor.Changed += delegate { saveSoon.Stop(); saveSoon.Start(); };
             saveSoon.Tick += delegate { saveSoon.Stop(); Save(); };
@@ -112,13 +132,14 @@ namespace AppToMic
         string shownKey = null;
         readonly List<Btn> switchButtons = new List<Btn>();
         readonly List<ComboBox> langBoxes = new List<ComboBox>();
+        readonly List<Slider> numberSliders = new List<Slider>();
 
         void RefreshControls()
         {
             var nodes = Snapshot();
             List<Link> links; lock (graph.Lock) links = graph.Links.ToList();
-            Func<Node, bool> controllable = n => n is OnOffNode || n is TextInNode || n is LanguageNode;
-            Func<Node, int> kindOrder = n => n is OnOffNode ? 0 : n is LanguageNode ? 1 : 2;   // switches, then languages, then text
+            Func<Node, bool> controllable = n => n is OnOffNode || n is TextInNode || n is LanguageNode || n is NumberNode;
+            Func<Node, int> kindOrder = n => n is OnOffNode ? 0 : n is NumberNode ? 1 : n is LanguageNode ? 2 : 3;   // switches, numbers, languages, text
             // the On/off switch wired into a node's green input, if any
             Func<Node, Node> parentOf = n => links.Where(l => l.To == n && l.Port == 3 && l.From is OnOffNode).Select(l => l.From).FirstOrDefault();
             Func<Node, List<Node>> childrenOf = p => nodes.Where(n => controllable(n) && n.Enabled && parentOf(n) == p)
@@ -130,22 +151,23 @@ namespace AppToMic
             var sb = new System.Text.StringBuilder();
             Action<Node, int> walk = null;
             walk = (n, depth) => { sb.Append(n.Id).Append(':').Append(depth).Append(':').Append(n.Title).Append('|'); foreach (var c in childrenOf(n)) walk(c, depth + 1); };
-            foreach (var r in roots) walk(r, 0);
+            foreach (var r in roots) { sb.Append('[').Append(r.Category).Append(']'); walk(r, 0); }
+            foreach (var c in openCats.OrderBy(x => x, StringComparer.OrdinalIgnoreCase)) sb.Append("open:").Append(c).Append('|');
             string key = sb.ToString();
 
             if (key != shownKey)
             {
                 shownKey = key;
-                switchButtons.Clear(); langBoxes.Clear();
-                controlsPage.Children.Clear();
+                switchButtons.Clear(); langBoxes.Clear(); numberSliders.Clear();
+                controlsPage.Children.Clear(); categoriesPanel.Children.Clear();
                 if (roots.Count == 0)
                 {
-                    noControls.Text = "Nothing here yet. In Nodes, add Logic → On/off, Speech → Language or Inputs → Text input; right-click → Rename… to name it.";
+                    noControls.Text = "Nothing here yet. In Nodes, add Logic → On/off, Numbers → Number, Speech → Language or Inputs → Text input; right-click → Rename… to name it, Controls category… to group it.";
                     controlsPage.Children.Add(noControls);
                 }
-                foreach (var r in roots)
+                // each top-level item gets a column; whatever it switches is stacked below it
+                Func<Node, Control> columnOf = r =>
                 {
-                    // each top-level item gets a column; whatever it switches is stacked below it
                     var column = new StackPanel { Margin = new Thickness(4) };
                     Action<Node, int> add = null;
                     add = (n, depth) =>
@@ -157,11 +179,56 @@ namespace AppToMic
                         foreach (var c in childrenOf(n)) add(c, depth + 1);
                     };
                     add(r, 0);
-                    controlsPage.Children.Add(column);
-                }
+                    return column;
+                };
+                foreach (var r in roots.Where(x => x.Category.Length == 0)) controlsPage.Children.Add(columnOf(r));
+
+                // categories: a header to open / close each; its controls and the categories inside it below, indented.
+                // A closed category's controls aren't built at all.
+                Func<string, string, bool> inside = (cat, path) => cat.Equals(path, StringComparison.OrdinalIgnoreCase) || cat.StartsWith(path + "/", StringComparison.OrdinalIgnoreCase);
+                Action<Panel, string, string> addCategory = null;
+                addCategory = (into, path, name) =>
+                {
+                    bool open = openCats.Contains(path);
+                    int count = roots.Count(x => inside(x.Category, path));
+                    var head = new Btn((open ? "▾  " : "▸  ") + name + "   (" + count + ")")
+                    { HorizontalAlignment = HorizontalAlignment.Left, HorizontalContentAlignment = HorizontalAlignment.Left, MinWidth = 300, Margin = new Thickness(4, 6, 4, 2) };
+                    head.Click += delegate
+                    {
+                        if (!openCats.Remove(path)) openCats.Add(path);
+                        try { Directory.CreateDirectory(AppPaths.Config); File.WriteAllLines(OpenCatsFile, openCats); } catch { }
+                        RefreshControls();
+                    };
+                    into.Children.Add(head);
+                    if (!open) return;
+                    var body = new StackPanel { Margin = new Thickness(22, 0, 0, 6) };
+                    var own = new WrapPanel();
+                    foreach (var r in roots.Where(x => x.Category.Equals(path, StringComparison.OrdinalIgnoreCase))) own.Children.Add(columnOf(r));
+                    if (own.Children.Count > 0) body.Children.Add(own);
+                    foreach (var sub in SubCategories(roots, path)) addCategory(body, path + "/" + sub, sub);
+                    into.Children.Add(body);
+                };
+                foreach (var top in SubCategories(roots, "")) addCategory(categoriesPanel, top, top);
             }
             foreach (var b in switchButtons) PaintSwitch(b);
             foreach (var c in langBoxes) SyncLanguage(c);
+            foreach (var s in numberSliders) SyncNumber(s);
+        }
+
+        // names of the categories directly inside `path` ("" = top level), in alphabetical order
+        static List<string> SubCategories(List<Node> roots, string path)
+        {
+            var names = new List<string>();
+            foreach (var r in roots)
+            {
+                string c = r.Category;
+                if (path.Length > 0) { if (!c.StartsWith(path + "/", StringComparison.OrdinalIgnoreCase)) continue; c = c.Substring(path.Length + 1); }
+                if (c.Length == 0) continue;
+                string first = c.Split('/')[0];
+                if (!names.Contains(first, StringComparer.OrdinalIgnoreCase)) names.Add(first);
+            }
+            names.Sort(StringComparer.CurrentCultureIgnoreCase);
+            return names;
         }
 
         void SaveSoon() { saveSoon.Stop(); saveSoon.Start(); }
@@ -174,6 +241,50 @@ namespace AppToMic
             var items = (List<Option>)c.ItemsSource;
             for (int i = 0; i < items.Count; i++)
                 if (items[i].Key == p.Key) { if (c.SelectedIndex != i) c.SelectedIndex = i; return; }
+        }
+
+        // Number: name, a slider (0–65535) and a box to type the exact value
+        Control MakeNumber(NumberNode node)
+        {
+            var p = node.Value;
+            var box = new StackPanel { Width = 452, Height = 84 };
+            var title = Skin.Label(node.Title, null, 14.7);
+            title.Margin = new Thickness(2, 2, 2, 4);
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            var slider = new Slider { Width = 340, Minimum = 0, Maximum = Num16.Max, SmallChange = 1, LargeChange = 256, IsSnapToTickEnabled = true, TickFrequency = 1, Margin = new Thickness(2, 0, 8, 0), Value = p.Value };
+            var input = new TextBox { Width = 80, Text = ((int)p.Value).ToString(), FontSize = Skin.FontSize, VerticalAlignment = VerticalAlignment.Center };
+            slider.Tag = new object[] { node, input };
+            slider.PropertyChanged += (s, e) =>
+            {
+                if (e.Property != RangeBase.ValueProperty) return;
+                int v = (int)Math.Round(slider.Value);
+                if ((int)p.Value == v) return;
+                p.Value = v;
+                if (!input.IsFocused) input.Text = v.ToString();
+                SaveSoon();
+            };
+            Action typed = () =>
+            {
+                int v;
+                if (int.TryParse((input.Text ?? "").Trim(), out v)) { p.Value = v & 0xFFFF; slider.Value = p.Value; SaveSoon(); }
+                input.Text = ((int)p.Value).ToString();
+            };
+            input.KeyDown += (s, e) => { if (e.Key == Key.Enter) { e.Handled = true; typed(); } };
+            input.LostFocus += delegate { typed(); };
+            numberSliders.Add(slider);
+            row.Children.Add(slider); row.Children.Add(input);
+            box.Children.Add(title); box.Children.Add(row);
+            return box;
+        }
+
+        // follow changes made in the node editor
+        static void SyncNumber(Slider s)
+        {
+            var parts = (object[])s.Tag;
+            var node = (NumberNode)parts[0]; var input = (TextBox)parts[1];
+            int v = (int)node.Value.Value;
+            if ((int)Math.Round(s.Value) != v) s.Value = v;
+            if (!input.IsFocused && input.Text != v.ToString()) input.Text = v.ToString();
         }
 
         // Language: name and a list to pick from
@@ -201,6 +312,7 @@ namespace AppToMic
         Control MakeControl(Node n)
         {
             if (n is LanguageNode) return MakeLanguage(n);
+            if (n is NumberNode) return MakeNumber((NumberNode)n);
             var sw = n as OnOffNode;
             if (sw != null)
             {
@@ -265,6 +377,20 @@ namespace AppToMic
 
         void Save() { try { graph.Save(GraphPath); } catch { } }
 
+        string loadProblem;
+
+        // copies the layout file aside before anything overwrites it; returns the copy's path
+        static string KeepCopy()
+        {
+            try
+            {
+                string copy = GraphPath + ".unreadable-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
+                File.Copy(GraphPath, copy, true);
+                return Path.GetFileName(copy) + " (in " + Path.GetDirectoryName(copy) + ")";
+            }
+            catch { return "(couldn't be copied)"; }
+        }
+
         // ---------------------------------------------------------------- import / export
         async void ExportLayout()
         {
@@ -306,7 +432,8 @@ namespace AppToMic
         void StartEngine()
         {
             engine.Start(graph);
-            if (!cablesOk) SetStatus("Couldn't create the virtual microphone. Is PipeWire (with pipewire-pulse) running?", Skin.Bad);
+            if (loadProblem != null) SetStatus(loadProblem, Skin.Bad);
+            else if (!cablesOk) SetStatus("Couldn't create the virtual microphone. Is PipeWire (with pipewire-pulse) running?", Skin.Bad);
             else SetStatus("Running. Changes apply live.", Skin.Good);
         }
 

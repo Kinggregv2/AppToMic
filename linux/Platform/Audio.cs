@@ -56,10 +56,12 @@ namespace AppToMic
                 {
                     p.ErrorDataReceived += (s, e) => { };
                     p.BeginErrorReadLine();
-                    string o = p.StandardOutput.ReadToEnd();
-                    if (!p.WaitForExit(5000)) { try { p.Kill(); } catch { } return null; }
+                    // read in the background: reading here would wait for as long as the tool hangs
+                    var read = p.StandardOutput.ReadToEndAsync();
+                    if (!p.WaitForExit(5000)) { try { p.Kill(true); } catch { } return null; }
+                    if (!read.Wait(2000)) return null;
                     exitCode = p.ExitCode;
-                    return o;
+                    return read.Result;
                 }
             }
             catch { return null; }
@@ -77,9 +79,9 @@ namespace AppToMic
                 {
                     p.OutputDataReceived += (s, e) => { };
                     p.BeginOutputReadLine();
-                    string o = p.StandardError.ReadToEnd();
-                    if (!p.WaitForExit(5000)) { try { p.Kill(); } catch { } }
-                    return o;
+                    var read = p.StandardError.ReadToEndAsync();
+                    if (!p.WaitForExit(5000)) { try { p.Kill(true); } catch { } }
+                    return read.Wait(2000) ? read.Result : null;
                 }
             }
             catch { return null; }
@@ -203,13 +205,14 @@ namespace AppToMic
 
         // The playback side of the virtual microphone (created on first use). What is played into it
         // comes out of the "AppToMic-Microphone" that other apps can pick as their mic.
-        public static DeviceInfo FindCableInput()
+        // create false: only look (used when a node is merely made, so a deleted cable stays deleted until one plays into it)
+        public static DeviceInfo FindCableInput(bool create = true)
         {
             try
             {
                 var devs = GetDevices(RENDER);
                 var d = devs.FirstOrDefault(x => x.Id == CableSink);
-                if (d != null) return d;
+                if (d != null || !create) return d;
                 var cables = LoadCables();
                 if (!cables.Any(c => c.Key == CableSink)) { cables.Insert(0, new KeyValuePair<string, string>(CableSink, DefaultLabel(CableSink))); SaveCables(cables); }
                 if (!CreateCable(CableSink, CableSource, LabelOf(CableSink))) return null;
@@ -322,14 +325,25 @@ namespace AppToMic
             var cables = LoadCables();
             int at = cables.FindIndex(c => c.Key == sink);
             if (at < 0) return false;
+            string old = cables[at].Value;
+            bool ok;
+            if (!DeviceExists(sink)) ok = CreateCable(sink, SourceOf(sink), label);
+            else
+            {
+                var playing = StreamsOn("sink-inputs", "sinks", sink);
+                var recording = StreamsOn("source-outputs", "sources", SourceOf(sink));
+                // While the cable is gone its streams land on the default speakers / microphone. Muted first, so what
+                // was going into the cable isn't heard, and an app recording it doesn't get the real microphone.
+                foreach (var s in playing) Sh.Run("pactl", "set-sink-input-mute", s, "1");
+                foreach (var s in recording) Sh.Run("pactl", "set-source-output-mute", s, "1");
+                UnloadCable(sink);
+                ok = CreateCable(sink, SourceOf(sink), label);
+                if (!ok) CreateCable(sink, SourceOf(sink), old);   // put the cable back under its old name
+                foreach (var s in playing) { Sh.Run("pactl", "move-sink-input", s, sink); Sh.Run("pactl", "set-sink-input-mute", s, "0"); }
+                foreach (var s in recording) { Sh.Run("pactl", "move-source-output", s, SourceOf(sink)); Sh.Run("pactl", "set-source-output-mute", s, "0"); }
+            }
+            if (!ok) return false;
             cables[at] = new KeyValuePair<string, string>(sink, label); SaveCables(cables);
-            if (!DeviceExists(sink)) return CreateCable(sink, SourceOf(sink), label);
-            var playing = StreamsOn("sink-inputs", "sinks", sink);
-            var recording = StreamsOn("source-outputs", "sources", SourceOf(sink));
-            UnloadCable(sink);
-            if (!CreateCable(sink, SourceOf(sink), label)) return false;
-            foreach (var s in playing) Sh.Run("pactl", "move-sink-input", s, sink);
-            foreach (var s in recording) Sh.Run("pactl", "move-source-output", s, SourceOf(sink));
             return true;
         }
 

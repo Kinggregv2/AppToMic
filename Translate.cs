@@ -42,7 +42,7 @@ namespace AppToMic
         public override void Start()
         {
             lp.Reset(); phase = 0; fpos = 0; voiced.Clear(); floorDb = -70; busy = false;
-            if (!SpeechEngine.Installed) { Error = "Speech engine isn't installed (engine folder missing)"; return; }
+            if (!SpeechEngine.Installed) { Error = "Speech engine isn't installed (click \"Speech engine\" at the top to install it)"; return; }
             Error = null; Info = "Loading Whisper…"; started = false;
             SpeechEngine.Send(new Dictionary<string, object> { { "op", "preload" }, { "what", "stt" } }, r =>
             {
@@ -217,7 +217,7 @@ namespace AppToMic
 
         public override void Start()
         {
-            if (!SpeechEngine.Installed) { Error = "Speech engine isn't installed (engine folder missing)"; return; }
+            if (!SpeechEngine.Installed) { Error = "Speech engine isn't installed (click \"Speech engine\" at the top to install it)"; return; }
             if (loaded) return;
             Error = null; Info = "Loading the translator (takes a moment)…";
             SpeechEngine.Send(new Dictionary<string, object> { { "op", "preload" }, { "what", "translate" } }, r =>

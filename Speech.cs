@@ -315,7 +315,7 @@ namespace AppToMic
         public override void Start()
         {
             lp.Reset(); phase = 0; fpos = 0; speaking = false; cur = null; preroll.Clear(); floorDb = -70;
-            if (!SpeechEngine.Installed) { Error = "Speech engine isn't installed (engine folder missing)"; return; }
+            if (!SpeechEngine.Installed) { Error = "Speech engine isn't installed (click \"Speech engine\" at the top to install it)"; return; }
             Error = null; Info = "Loading Whisper (first time takes a few seconds)…"; started = false;
             SpeechEngine.Send(new Dictionary<string, object> { { "op", "preload" }, { "what", "stt" } }, r =>
             {
