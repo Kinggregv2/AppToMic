@@ -34,7 +34,7 @@ for ARCH in arm64 x64; do
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleVersion</key><string>$VERSION</string>
     <key>CFBundleShortVersionString</key><string>$VERSION</string>
-    <key>LSMinimumSystemVersion</key><string>13.0</string>
+    <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>LSApplicationCategoryType</key><string>public.app-category.utilities</string>
     <key>NSMicrophoneUsageDescription</key><string>App to Mic processes your microphone and sends it to other apps.</string>
@@ -54,8 +54,8 @@ EOF
         # signature counts them as unsigned parts), then the app itself
         # (the main program last, as part of the app: signing it on its own signs the whole app, which then finds
         # the files not signed yet)
-        find "$APP/Contents/MacOS" -type f ! -path "$APP/Contents/MacOS/AppToMic" -print0 | while IFS= read -r -d '' f; do codesign --force -s - "$f"; done
-        codesign --force -s - "$APP"
+        find "$APP/Contents/MacOS" -type f ! -path "$APP/Contents/MacOS/AppToMic" -print0 | while IFS= read -r -d '' f; do codesign --force --timestamp=none -s - "$f"; done
+        codesign --force --timestamp=none -s - "$APP"
         codesign --verify --verbose=1 "$APP"
         (cd "$WORK/$ARCH" && ditto -c -k --keepParent "$NAME.app" "$OLDPWD/$OUT")
     else

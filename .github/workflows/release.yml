@@ -77,8 +77,8 @@ jobs:
           | Debian 13, Ubuntu 24.04 or newer | \`apptomic_${V}_amd64.deb\` | \`sudo apt install ./apptomic_${V}_amd64.deb\` |
           | Fedora | \`apptomic-$V-1.x86_64.rpm\` | \`sudo dnf install ./apptomic-$V-1.x86_64.rpm\` |
           | Other Linux | \`AppToMic-$V-linux-x64.tar.gz\` | unpack, run \`AppToMic/AppToMic\` |
-          | macOS 13 or newer, Apple Silicon (M1 …) | \`AppToMic-$V-macos-arm64.zip\` | unzip, move \`App to Mic\` to Applications; the first time: System Settings → Privacy & Security → Open Anyway |
-          | macOS 13 or newer, Intel | \`AppToMic-$V-macos-x64.zip\` | the same |
+          | macOS 14 or newer, Apple Silicon (M1 …) | \`AppToMic-$V-macos-arm64.zip\` | unzip, move \`App to Mic\` to Applications; the first time: System Settings → Privacy & Security → Open Anyway |
+          | macOS 14 or newer, Intel | \`AppToMic-$V-macos-x64.zip\` | the same |
 
           More: [Windows](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/README.md), [Linux and macOS](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/linux/README.md)"
 
