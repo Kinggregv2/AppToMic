@@ -1,5 +1,5 @@
-// "Virtual cables" window: which VB-Audio cables are installed (up to 5: CABLE, CABLE-A … CABLE-D),
-// installing the free VB-CABLE, and installing A+B / C+D from the zip VB-Audio gives you after checkout
+// "Virtual cables" window: which VB-Audio cables are installed (up to 5: CABLE, CABLE-A … CABLE-D)
+// (the free VB-CABLE installs by itself, see Installer.cs), and installing A+B / C+D from the zip VB-Audio gives you after checkout
 // (those two are "pay what you want" and can only be obtained from their shop).
 using System;
 using System.Collections.Generic;
@@ -18,26 +18,22 @@ namespace AppToMic
     class CablesWindow : Form
     {
         static readonly string[] Slots = { "CABLE", "CABLE-A", "CABLE-B", "CABLE-C", "CABLE-D" };
-        readonly Action installFree;
         readonly FlowLayoutPanel list = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(12) };
         readonly Label note = new Label { Dock = DockStyle.Bottom, AutoSize = false, Height = 44, Padding = new Padding(12, 0, 12, 0), TextAlign = ContentAlignment.MiddleLeft };
         readonly System.Windows.Forms.Timer refresh = new System.Windows.Forms.Timer { Interval = 2000 };
 
-        public CablesWindow(Action installFreeCable)
+        public CablesWindow()
         {
-            installFree = installFreeCable;
             Text = "Virtual cables"; Size = new Size(520, 430); StartPosition = FormStartPosition.CenterParent;
             MinimizeBox = false; ShowInTaskbar = false; Font = new Font("Segoe UI", 9.5f);
             var bar = new FlowLayoutPanel { Dock = DockStyle.Bottom, AutoSize = true, Padding = new Padding(8), WrapContents = true };
-            var free = new Button { Text = "Install VB-CABLE (free)", AutoSize = true, MinimumSize = new Size(0, 30) };
-            free.Click += delegate { installFree(); };
             var shop = new Button { Text = "Get A+B / C+D (vb-audio.com)", AutoSize = true, MinimumSize = new Size(0, 30) };
             shop.Click += delegate { try { Process.Start(new ProcessStartInfo("https://vb-audio.com/Cable/") { UseShellExecute = true }); } catch { } };
             var fromZip = new Button { Text = "Install from downloaded zip…", AutoSize = true, MinimumSize = new Size(0, 30) };
             fromZip.Click += delegate { InstallFromZip(); };
             var many = new Button { Text = "Free, up to 32: Virtual-Cables (GitHub)", AutoSize = true, MinimumSize = new Size(0, 30) };
             many.Click += delegate { try { Process.Start(new ProcessStartInfo("https://github.com/tarekwasfy01/Virtual-Cables/releases") { UseShellExecute = true }); } catch { } };
-            bar.Controls.Add(free); bar.Controls.Add(shop); bar.Controls.Add(fromZip); bar.Controls.Add(many);
+            bar.Controls.Add(shop); bar.Controls.Add(fromZip); bar.Controls.Add(many);
             Controls.Add(list); Controls.Add(note); Controls.Add(bar);
             Theme.Apply(this);
             note.ForeColor = SystemColors.GrayText;
@@ -77,7 +73,7 @@ namespace AppToMic
                 foreach (var o in others) AddRow("✓  " + o.Label, true, o.Label, names);
             }
             list.ResumeLayout();
-            if (note.Text.Length == 0) note.Text = "Each app you give its own microphone (App output) needs its own cable. A+B and C+D are paid (from €5) at VB-Audio; Virtual-Cables is a free third-party project you install yourself.";
+            if (note.Text.Length == 0) note.Text = "The free VB-CABLE installs by itself when a node needs the virtual mic. Each app you give its own microphone (App output) needs its own cable. A+B and C+D are paid (from €5) at VB-Audio; Virtual-Cables is a free third-party project you install yourself.";
         }
 
         // Install A+B or C+D (or VB-CABLE) from a zip downloaded from VB-Audio. Only installers signed by VB-Audio are run.

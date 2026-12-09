@@ -399,7 +399,10 @@ namespace AppToMic
         public volatile string Error;
         protected volatile string Info;
 
-        public string Status { get { return Error ?? Info; } }
+        // while something this node needs is being installed (or couldn't be), that shows instead
+        public string Status { get { return Installer.StatusFor(this) ?? Error ?? Info; } }
+        // what has to be on the computer for this node to work ("ffmpeg", "speech", …); installed automatically
+        public virtual string[] Needs { get { return null; } }
 
         // input: sum of everything connected to this node (silence if nothing is)
         public virtual void Process(float[] input, float[] output) { Array.Copy(input, output, input.Length); }

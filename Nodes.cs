@@ -272,6 +272,7 @@ namespace AppToMic
     // ================================================================== outputs
     class OutputNode : Node
     {
+        public override string[] Needs { get { return dev.Key == "" || dev.Label.IndexOf("CABLE", StringComparison.OrdinalIgnoreCase) >= 0 ? new[] { "vbcable" } : null; } }
         readonly Param dev, vol;
         volatile RenderWorker worker;
         float g = 1;

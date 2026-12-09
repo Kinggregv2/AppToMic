@@ -125,6 +125,7 @@ namespace AppToMic
     // microphone back to normal; so does the next start after a crash.
     class AppOutputNode : Node
     {
+        public override string[] Needs { get { return new[] { "vbcable" }; } }
         static readonly string StateFile = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AppToMic", "app-mics.txt");
         static readonly object fileLock = new object();
         static readonly List<AppOutputNode> live = new List<AppOutputNode>();

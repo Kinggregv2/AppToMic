@@ -59,6 +59,7 @@ namespace AppToMic
     // ---------------------------------------------------------------- the node
     class AudioFileNode : Node
     {
+        public override string[] Needs { get { return new[] { "ffmpeg" }; } }
         readonly Param file, playing, loop;
         volatile float[] audio;          // 48 kHz stereo, decoded
         string loadedPath = "";

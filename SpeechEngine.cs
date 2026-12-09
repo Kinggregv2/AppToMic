@@ -14,6 +14,7 @@ namespace AppToMic
 {
     static class SpeechEngine
     {
+        public const string SetupHint = "Speech engine isn't installed yet (it installs by itself; \"Speech engine\" at the top shows how far it is)";
         public static readonly string Dir = Environment.GetEnvironmentVariable("APPTOMIC_ENGINE")
             ?? Path.Combine(Path.GetDirectoryName(System.Windows.Forms.Application.ExecutablePath), "engine");
         static readonly object l = new object();

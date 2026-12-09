@@ -19,7 +19,7 @@ namespace AppToMic
         public static readonly string Dir = FindDir();
         // what ships with the program: server.py, languages.tsv, setup.sh
         public static readonly string Shipped = Path.Combine(AppPaths.Program, "engine");
-        public const string SetupHint = "Speech engine isn't installed (click \"Speech engine\" at the top to install it)";
+        public const string SetupHint = "Speech engine isn't installed yet (it installs by itself; \"Speech engine\" at the top shows how far it is)";
         static readonly object l = new object();
         static readonly Dictionary<long, Action<Dictionary<string, object>>> pending = new Dictionary<long, Action<Dictionary<string, object>>>();
         static Process proc;

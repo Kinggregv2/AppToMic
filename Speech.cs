@@ -249,6 +249,7 @@ namespace AppToMic
     // settled and sent out straight away; the rest follows, with a full-quality pass, when they pause.
     class SttNode : Node
     {
+        public override string[] Needs { get { return new[] { "speech" }; } }
         const int FRAME = 320;                       // 20 ms at 16 kHz
         const int PREROLL = 15;                      // keep 300 ms before speech starts
         const int MAXFRAMES = 15 * 50;               // end a sentence after 15 s even without a pause
@@ -315,7 +316,7 @@ namespace AppToMic
         public override void Start()
         {
             lp.Reset(); phase = 0; fpos = 0; speaking = false; cur = null; preroll.Clear(); floorDb = -70;
-            if (!SpeechEngine.Installed) { Error = "Speech engine isn't installed (click \"Speech engine\" at the top to install it)"; return; }
+            if (!SpeechEngine.Installed) { Error = SpeechEngine.SetupHint; return; }
             Error = null; Info = "Loading Whisper (first time takes a few seconds)…"; started = false;
             SpeechEngine.Send(new Dictionary<string, object> { { "op", "preload" }, { "what", "stt" } }, r =>
             {

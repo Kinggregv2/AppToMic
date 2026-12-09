@@ -286,6 +286,7 @@ namespace AppToMic
     // settled and sent out straight away; the rest follows, with a full-quality pass, when they pause.
     class SttNode : Node
     {
+        public override string[] Needs { get { return new[] { "speech" }; } }
         const int FRAME = 320;                       // 20 ms at 16 kHz
         const int PREROLL = 15;                      // keep 300 ms before speech starts
         const int MAXFRAMES = 15 * 50;               // end a sentence after 15 s even without a pause

@@ -14,6 +14,7 @@ namespace AppToMic
 {
     class ScreenNode : Node
     {
+        public override string[] Needs { get { return new[] { "ffmpeg" }; } }
         // APPTOMIC_SCREEN=x11 forces the X11 method (it sees only X11 apps when the desktop is Wayland)
         static bool UsePortal
         {

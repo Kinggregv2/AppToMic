@@ -78,6 +78,7 @@ namespace AppToMic
     // ================================================================== camera input
     class CameraNode : Node
     {
+        public override string[] Needs { get { return new[] { "ffmpeg" }; } }
         readonly Param cam, quality, mirror;
         Thread thread; volatile bool stop;
         volatile FrameStream live;

@@ -33,13 +33,15 @@ namespace AppToMic
             }
         }
 
-        // macOS: an app started from Finder or the Dock gets a short PATH without Homebrew's folders, so the tools
+        // Our tools folder first. macOS: an app started from Finder or the Dock gets a short PATH without Homebrew's folders, so the tools
         // installed with Homebrew (ffmpeg, yt-dlp, python…) wouldn't be found. Called once at start.
         public static void AddToolFolders()
         {
-            if (!OperatingSystem.IsMacOS()) return;
             string path = Environment.GetEnvironmentVariable("PATH") ?? "/usr/bin:/bin:/usr/sbin:/sbin";
-            foreach (var dir in new[] { "/usr/local/bin", "/opt/homebrew/bin" })
+            // our own tools folder (yt-dlp downloaded by the installer) comes first
+            var dirs = OperatingSystem.IsMacOS() ? new[] { "/usr/local/bin", "/opt/homebrew/bin", Path.Combine(Data, "tools") } : new[] { Path.Combine(Data, "tools") };
+            try { Directory.CreateDirectory(Path.Combine(Data, "tools")); } catch { }   // filled later by the installer
+            foreach (var dir in dirs)
                 if (Directory.Exists(dir) && Array.IndexOf(path.Split(':'), dir) < 0) path = dir + ":" + path;
             Environment.SetEnvironmentVariable("PATH", path);
         }

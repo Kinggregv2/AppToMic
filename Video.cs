@@ -787,6 +787,7 @@ namespace AppToMic
     // file. The adverts YouTube shows in its own player are separate streams and aren't fetched.
     class YouTubeNode : MediaNode
     {
+        public override string[] Needs { get { return new[] { "yt-dlp" }; } }
         readonly Param link, quality;
         string title = "";
         public YouTubeNode()
@@ -806,8 +807,8 @@ namespace AppToMic
             string url = link.Key.Trim(), q = quality.Key;
             player.Close(); videoUrl = audioUrl = null;
             if (url.Length == 0) { Info = null; Error = null; return; }
-            string exe = Path.Combine(AppHome.Dir, "tools", "yt-dlp.exe");
-            if (!File.Exists(exe)) { Error = "yt-dlp is missing (tools\\yt-dlp.exe)"; return; }
+            string exe = Installer.Tool("yt-dlp.exe");
+            if (exe == null) { Error = "yt-dlp isn't there yet (it's downloaded by itself)"; return; }
             Error = null; Info = "Looking up the video…";
             ThreadPool.QueueUserWorkItem(_ =>
             {

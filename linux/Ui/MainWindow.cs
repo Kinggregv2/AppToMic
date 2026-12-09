@@ -97,7 +97,9 @@ namespace AppToMic
                 graph = DefaultGraph();
             }
             editor.Graph = graph;
-            editor.Changed += delegate { saveSoon.Stop(); saveSoon.Start(); };
+            editor.Changed += delegate { saveSoon.Stop(); saveSoon.Start(); Installer.EnsureFor(Snapshot()); };
+            // something a node needed got installed: start the nodes again so they pick it up
+            Installer.Installed += need => Ui.Post(() => { engine.Stop(); engine.Start(graph); SetStatus("Installed " + need + ". Running.", Skin.Good); });
             saveSoon.Tick += delegate { saveSoon.Stop(); Save(); };
 
             watch.Tick += delegate
@@ -109,6 +111,7 @@ namespace AppToMic
 
             ShowPage(false);
             StartEngine();   // always running while the window is open
+            Installer.EnsureFor(Snapshot());   // anything the layout's nodes need that isn't on this computer yet
             Closing += delegate { Save(); engine.Stop(); AppMute.ReleaseAll(); SpeechEngine.Shutdown(); SpeechSetupWindow.StopInstall(); };
             AppDomain.CurrentDomain.ProcessExit += delegate { AppMute.ReleaseAll(); };
             AppDomain.CurrentDomain.UnhandledException += delegate { AppMute.ReleaseAll(); };
