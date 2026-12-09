@@ -1,0 +1,8 @@
+node	1	note	0	20	#title=Video streaming	Note=Video streaming.Screen input captures a screen or window and sends it to the virtual camera, which call and streaming apps list as a webcam (Windows: OBS Virtual Camera, needs OBS Studio installed; Linux: needs v4l2loopback). "Show preview" opens a window with what is sent. The "Share screen" switch (also on the Controls page) turns the picture off.
+node	2	screen	0	340	Max size=10801080p
+node	3	vcam	300	340
+node	4	preview	300	580
+node	5	onoff	0	640	#title=Share screen	#cat=Streaming
+link	2	3	0	0
+link	2	4	0	0
+link	5	3	3	0

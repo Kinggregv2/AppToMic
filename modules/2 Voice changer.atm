@@ -1,0 +1,16 @@
+node	1	note	0	20	#title=Voice changer	Note=Voice changer.Voice anonymizer moves your pitch and formant (Pitch lower = deeper, Formant higher = smaller-sounding); Robot voice adds a metallic buzz. Both have an On/off switch, also on the Controls page under "Voice changer". In your call app, pick the virtual microphone (Linux: AppToMic-Microphone, Windows: CABLE Output) as the microphone.
+node	2	mic	0	340
+node	3	denoise	280	340
+node	4	anon	560	340	Pitch=-4	Formant=15
+node	5	robot	840	340	Mix=60
+node	6	eq	1120	340
+node	7	out	1400	340
+node	8	onoff	560	600	#title=Voice changer	#cat=Voice changer
+node	9	onoff	840	600	#title=Robot	#cat=Voice changer	On=0
+link	2	3	0	0
+link	3	4	0	0
+link	4	5	0	0
+link	5	6	0	0
+link	6	7	0	0
+link	8	4	3	0
+link	9	5	3	0

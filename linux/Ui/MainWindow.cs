@@ -20,7 +20,7 @@ namespace AppToMic
         readonly Engine engine = new Engine();
         Graph graph;
         readonly NodeEditor editor = new NodeEditor();
-        readonly Btn tabNodes = new Btn("Nodes"), tabControls = new Btn("Controls"), cablesBtn = new Btn("Virtual cables"), speechBtn = new Btn("Speech engine"), examplesBtn = new Btn("Examples…"), importBtn = new Btn("Import…"), exportBtn = new Btn("Export…");
+        readonly Btn tabNodes = new Btn("Nodes"), tabControls = new Btn("Controls"), cablesBtn = new Btn("Virtual cables"), speechBtn = new Btn("Speech engine"), modulesBtn = new Btn("Premade modules…"), importBtn = new Btn("Import…"), exportBtn = new Btn("Export…");
         readonly WrapPanel controlsPage = new WrapPanel { Margin = new Thickness(16) };
         readonly ScrollViewer controlsScroll = new ScrollViewer { IsVisible = false };
         readonly TextBlock noControls = Skin.Label("", Skin.Dim);
@@ -55,10 +55,10 @@ namespace AppToMic
             speechBtn.Click += async delegate { await new SpeechSetupWindow().ShowDialog(this); };
             importBtn.Margin = new Thickness(16, 0, 0, 0);
             importBtn.Click += delegate { ImportLayout(); };
-            examplesBtn.Click += delegate { ShowExamples(); };
+            modulesBtn.Click += delegate { ShowModules(); };
             exportBtn.Click += delegate { ExportLayout(); };
             status.Margin = new Thickness(10, 0, 0, 0);
-            bar.Children.Add(cablesBtn); bar.Children.Add(speechBtn); bar.Children.Add(examplesBtn); bar.Children.Add(importBtn); bar.Children.Add(exportBtn); bar.Children.Add(status);
+            bar.Children.Add(cablesBtn); bar.Children.Add(speechBtn); bar.Children.Add(modulesBtn); bar.Children.Add(importBtn); bar.Children.Add(exportBtn); bar.Children.Add(status);
 
             help.Margin = new Thickness(8, 0); help.Height = 26; help.TextTrimming = TextTrimming.CharacterEllipsis;
             var helpRow = new Border { Height = 26, Child = help };
@@ -404,34 +404,40 @@ namespace AppToMic
             catch (Exception e) { SetStatus("Export failed: " + e.Message, Skin.Bad); }
         }
 
-        // starter layouts: picking one adds its nodes below the current layout
-        void ShowExamples()
+        static readonly string OwnModules = Path.Combine(AppPaths.Config, "modules");
+
+        // premade modules: picking one adds its nodes below the current layout
+        void ShowModules()
         {
             var panel = new StackPanel { Width = 380 };
             var fly = new Flyout { Content = panel, Placement = PlacementMode.BottomEdgeAlignedLeft };
-            foreach (var ex in Examples.All)
+            var modules = Modules.All(OwnModules);
+            if (modules.Count == 0) panel.Children.Add(Skin.Label("No premade modules found.", Skin.Dim));
+            foreach (var mod in modules)
             {
-                var e = ex;
+                var m = mod;
                 var b = new Btn { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Left, BorderThickness = new Thickness(0), Padding = new Thickness(10, 6) };
                 var text = new StackPanel();
-                text.Children.Add(Skin.Label(e.Name, null, Skin.FontSize, true));
-                var about = Skin.Label(e.About, Skin.Dim); about.TextWrapping = TextWrapping.Wrap;
-                text.Children.Add(about);
+                text.Children.Add(Skin.Label(m.Name, null, Skin.FontSize, true));
+                if (m.About.Length > 0) { var about = Skin.Label(m.About, Skin.Dim); about.TextWrapping = TextWrapping.Wrap; text.Children.Add(about); }
                 b.Content = text;
                 b.SetColors(Skin.Panel, Skin.Raised2);
                 b.Click += delegate
                 {
                     fly.Hide();
                     Graph loaded;
-                    try { loaded = Graph.FromText(e.Layout); }
-                    catch (Exception x) { SetStatus("Couldn't open the example: " + x.Message, Skin.Bad); return; }
+                    try { loaded = Graph.Load(m.Path); }
+                    catch (Exception x) { SetStatus("Couldn't open the module: " + x.Message, Skin.Bad); return; }
                     ShowPage(false);
                     editor.AddLayout(loaded);   // next to what is there; nothing is replaced
-                    SetStatus("Added the example \"" + e.Name + "\" below your layout (its nodes are selected: Del removes them).", Skin.Good);
+                    SetStatus("Added the module \"" + m.Name + "\" below your layout (its nodes are selected: Del removes them).", Skin.Good);
                 };
                 panel.Children.Add(b);
             }
-            fly.ShowAt(examplesBtn);
+            var own = new Btn("Open my modules folder (put your own .atm files here)") { HorizontalAlignment = HorizontalAlignment.Stretch, Margin = new Thickness(0, 8, 0, 0) };
+            own.Click += delegate { fly.Hide(); try { Directory.CreateDirectory(OwnModules); AppPaths.Open(OwnModules); } catch { } };
+            panel.Children.Add(own);
+            fly.ShowAt(modulesBtn);
         }
 
         async void ImportLayout()
