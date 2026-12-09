@@ -47,9 +47,54 @@ namespace AppToMic
         }
 
         // the system voices: espeak-ng's (small and robotic, but always there and in over 100 languages)
+        // macOS's "say": 16-bit mono WAVE at 22.05 kHz into a temporary file. Apple's WAVE files can hold extra
+        // chunks before the sound, so the "data" chunk is looked for instead of assuming a 44-byte header.
+        static float[] SayMac(string text, string voice, int wpm, out string err)
+        {
+            err = null;
+            string file = Path.Combine(Path.GetTempPath(), "apptomic-say-" + Guid.NewGuid().ToString("N") + ".wav");
+            try
+            {
+                var psi = new ProcessStartInfo("say") { RedirectStandardInput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+                foreach (var a in new[] { "-r", wpm.ToString(), "-o", file, "--file-format=WAVE", "--data-format=LEI16@22050", "-f", "-" }) psi.ArgumentList.Add(a);
+                if (voice.Length > 0) { psi.ArgumentList.Add("-v"); psi.ArgumentList.Add(voice); }
+                using (var p = System.Diagnostics.Process.Start(psi))
+                {
+                    p.ErrorDataReceived += (o, e) => { };
+                    p.BeginErrorReadLine();
+                    var bytes = Encoding.UTF8.GetBytes(text);
+                    p.StandardInput.BaseStream.Write(bytes, 0, bytes.Length);
+                    p.StandardInput.Close();
+                    p.WaitForExit(60000);
+                }
+                var wav = File.Exists(file) ? File.ReadAllBytes(file) : new byte[0];
+                int rate = 22050, at = 12;
+                while (at + 8 <= wav.Length)
+                {
+                    string id = Encoding.ASCII.GetString(wav, at, 4); int len = BitConverter.ToInt32(wav, at + 4);
+                    if (id == "fmt " && at + 16 <= wav.Length) rate = BitConverter.ToInt32(wav, at + 12);
+                    if (id == "data") return Resample(wav, at + 8, Math.Min(len, wav.Length - at - 8), rate);
+                    at += 8 + len + (len & 1);
+                }
+                err = "the system voice produced nothing";
+                return null;
+            }
+            catch (Exception e) { err = "Speech failed: " + e.Message; return null; }
+            finally { try { File.Delete(file); } catch { } }
+        }
+
         static List<Option> VoiceList()
         {
             var list = new List<Option> { new Option("", "(default voice)") };
+            if (OperatingSystem.IsMacOS())
+            {   // macOS's own voices: "Samantha            en_US    # Hello! My name is Samantha."
+                foreach (var line in (Sh.Run("say", "-v", "?") ?? "").Split('\n'))
+                {
+                    var m = System.Text.RegularExpressions.Regex.Match(line, @"^(.+?)\s+([a-z]{2,3}[_-][A-Za-z0-9]+)\s+#");
+                    if (m.Success) list.Add(new Option(m.Groups[1].Value.Trim(), m.Groups[1].Value.Trim() + "  (" + m.Groups[2].Value + ")"));
+                }
+                return list;
+            }
             string o = Sh.Run("espeak-ng", "--voices");
             if (o == null) return list;
             foreach (var line in o.Split('\n').Skip(1))
@@ -148,6 +193,7 @@ namespace AppToMic
                 float[] samples = null; string err = null;
                 try
                 {
+                    if (OperatingSystem.IsMacOS()) { samples = SayMac(t, v, wpm, out err); goto done; }
                     var psi = new ProcessStartInfo("espeak-ng") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
                     foreach (var a in new[] { "--stdout", "--stdin", "-s", wpm.ToString() }) psi.ArgumentList.Add(a);
                     if (v.Length > 0) { psi.ArgumentList.Add("-v"); psi.ArgumentList.Add(v); }
@@ -168,6 +214,7 @@ namespace AppToMic
                 }
                 catch (System.ComponentModel.Win32Exception) { err = "Install espeak-ng for the system voice, or pick a Language (offline voices)"; }
                 catch (Exception e) { err = "Speech failed: " + e.Message; }
+                done:
                 lock (ql)
                 {
                     if (pending > 0) pending--;
@@ -532,6 +579,12 @@ namespace AppToMic
         static string typer;
         static bool TypeText(string s)
         {
+            if (OperatingSystem.IsMacOS())
+            {   // System Events types into the app in front (macOS asks to allow App to Mic under Accessibility)
+                int code;
+                Sh.Run(out code, "osascript", "-e", "on run argv", "-e", "tell application \"System Events\" to keystroke (item 1 of argv)", "-e", "end run", s);
+                return code == 0;
+            }
             var tools = typer != null ? new[] { typer } : new[] { "wtype", "ydotool", "xdotool" };
             foreach (var tool in tools)
             {

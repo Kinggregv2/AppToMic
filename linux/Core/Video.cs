@@ -910,6 +910,11 @@ namespace AppToMic
         public override void Start()
         {
             Stop();
+            if (OperatingSystem.IsMacOS())
+            {   // a Mac camera other apps can pick needs a system extension of its own (like OBS's); none comes with App to Mic
+                Error = "No virtual camera on macOS: show the picture with a Preview window and share that window, or capture it in OBS";
+                return;
+            }
             var dev = Devices().FirstOrDefault();
             if (dev.Key == null) { Error = SetupHint; return; }
             var parts = res.Key.Split('x'); cx = int.Parse(parts[0]); cy = int.Parse(parts[1]);

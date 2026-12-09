@@ -15,8 +15,28 @@ namespace AppToMic
 
         // /sys/class/video4linux/videoN: "name" is the camera's name; a camera often has a second node for
         // metadata only (index 1), which is skipped.
+        // macOS: what ffmpeg's AVFoundation input sees: cameras, and "Capture screen N" for each screen.
+        // Path = its number there.
+        public static List<Device> AvFoundation(bool screens)
+        {
+            var list = new List<Device>();
+            string text = Sh.RunErr("ffmpeg", "-hide_banner", "-f", "avfoundation", "-list_devices", "true", "-i", "") ?? "";
+            bool video = false;
+            foreach (var line in text.Split('\n'))
+            {
+                if (line.Contains("AVFoundation video devices")) { video = true; continue; }
+                if (line.Contains("AVFoundation audio devices")) { video = false; continue; }
+                var m = Regex.Match(line, @"\]\s*\[(\d+)\]\s*(.+?)\s*$");
+                if (!video || !m.Success) continue;
+                bool screen = m.Groups[2].Value.StartsWith("Capture screen", StringComparison.OrdinalIgnoreCase);
+                if (screen == screens) list.Add(new Device { Name = m.Groups[2].Value, Path = m.Groups[1].Value });
+            }
+            return list;
+        }
+
         public static List<Device> List()
         {
+            if (OperatingSystem.IsMacOS()) return AvFoundation(false);
             var list = new List<Device>();
             try
             {
@@ -42,6 +62,7 @@ namespace AppToMic
         public static List<Mode> Modes(string device)
         {
             var modes = new List<Mode>();
+            if (OperatingSystem.IsMacOS()) return modes;   // AVFoundation picks the camera's mode itself
             string text = Sh.RunErr("ffmpeg", "-hide_banner", "-f", "v4l2", "-list_formats", "all", "-i", device) ?? "";
             foreach (var line in text.Split('\n'))
             {
@@ -131,9 +152,20 @@ namespace AppToMic
                 var best = Cameras.Modes(dev.Path).Where(m => limit <= 0 || m.H <= limit)
                     .OrderByDescending(m => (long)m.W * m.H).ThenByDescending(m => m.Compressed).FirstOrDefault();
 
-                var a = new List<string> { "-v", "error", "-nostdin", "-fflags", "nobuffer", "-f", "v4l2" };
-                if (best != null) a.AddRange(new[] { "-input_format", best.Format, "-video_size", best.W + "x" + best.H });
-                a.AddRange(new[] { "-i", dev.Path, "-an", "-fps_mode", "passthrough", "-pix_fmt", "yuv420p", "-f", "yuv4mpegpipe", "-" });
+                var a = new List<string> { "-v", "error", "-nostdin", "-fflags", "nobuffer" };
+                if (OperatingSystem.IsMacOS())
+                {   // AVFoundation: camera number N, no sound; 30 fps (its default 29.97 is refused by most Mac cameras)
+                    a.AddRange(new[] { "-f", "avfoundation", "-framerate", "30" });
+                    if (limit > 0) a.AddRange(new[] { "-video_size", (limit >= 1080 ? "1920x1080" : limit >= 720 ? "1280x720" : "640x480") });
+                    a.AddRange(new[] { "-i", dev.Path + ":none" });
+                }
+                else
+                {
+                    a.AddRange(new[] { "-f", "v4l2" });
+                    if (best != null) a.AddRange(new[] { "-input_format", best.Format, "-video_size", best.W + "x" + best.H });
+                    a.AddRange(new[] { "-i", dev.Path });
+                }
+                a.AddRange(new[] { "-an", "-fps_mode", "passthrough", "-pix_fmt", "yuv420p", "-f", "yuv4mpegpipe", "-" });
                 fs = FrameStream.Start("ffmpeg", a); live = fs;
                 if (!fs.ReadHeader())
                 {

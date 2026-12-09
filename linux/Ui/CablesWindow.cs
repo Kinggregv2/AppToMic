@@ -35,9 +35,17 @@ namespace AppToMic
                 Fill(true);
             };
             var bar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8), Spacing = 6 };
-            bar.Children.Add(add);
+            if (OperatingSystem.IsMacOS())
+            {   // macOS: the cables are BlackHole's; App to Mic can't make, rename or delete audio devices
+                var get = new Btn("Get BlackHole (existential.audio)");
+                get.Click += delegate { AppPaths.Open("https://existential.audio/blackhole/"); };
+                bar.Children.Add(get);
+            }
+            else bar.Children.Add(add);
             note.TextWrapping = TextWrapping.Wrap; note.Margin = new Thickness(12, 0, 12, 4);
-            Say("Each app you give its own microphone (App output) needs its own cable. Cables cost nothing here: they are PipeWire devices that exist while App to Mic has made them.", Skin.Dim);
+            Say(OperatingSystem.IsMacOS()
+                ? "On macOS the virtual cables are BlackHole devices (free; or in Terminal: brew install blackhole-2ch, and blackhole-16ch for a second one). App to Mic plays into one; another app picks the same name as its microphone. Restart App to Mic after installing."
+                : "Each app you give its own microphone (App output) needs its own cable. Cables cost nothing here: they are PipeWire devices that exist while App to Mic has made them.", Skin.Dim);
 
             var root = new DockPanel();
             DockPanel.SetDock(bar, Dock.Bottom); DockPanel.SetDock(note, Dock.Bottom);
@@ -95,6 +103,7 @@ namespace AppToMic
 
         void Fill(bool force = false)
         {
+            if (OperatingSystem.IsMacOS()) { FillMac(force); return; }
             var names = Audio.CableNames();
             var live = Audio.CablePairs().Select(o => o.Key.Split('|')[0]).ToList();
             string key = string.Join("|", names.Select(n => n + "=" + Audio.LabelOf(n) + (live.Contains(n) ? "+" : "-")));
@@ -120,6 +129,27 @@ namespace AppToMic
                 delete.Click += delegate { Delete(n); };
                 row.Children.Add(rename); row.Children.Add(delete);
                 list.Children.Add(row);
+            }
+        }
+
+        // macOS: the virtual cables found (BlackHole, Loopback, …)
+        void FillMac(bool force)
+        {
+            var cables = Audio.CablePairs();
+            string key = string.Join("|", cables.Select(c => c.Key + "=" + c.Label));
+            if (key == shown && !force) return;
+            shown = key;
+            list.Children.Clear();
+            var head = Skin.Label("Virtual cables", null, Skin.FontSize, true);
+            head.Margin = new Thickness(0, 0, 0, 6);
+            list.Children.Add(head);
+            if (cables.Count == 0)
+                list.Children.Add(Skin.Label("–  none found: install BlackHole (button below), then restart App to Mic", Skin.Dim));
+            foreach (var c in cables)
+            {
+                var text = Skin.Label("✓  " + c.Label + "    play into it, and apps pick \"" + c.Label + "\" as their microphone", Skin.Good);
+                text.TextWrapping = TextWrapping.Wrap; text.Margin = new Thickness(8, 2, 0, 2);
+                list.Children.Add(text);
             }
         }
     }

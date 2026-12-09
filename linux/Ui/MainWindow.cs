@@ -473,7 +473,7 @@ namespace AppToMic
         {
             engine.Start(graph);
             if (loadProblem != null) SetStatus(loadProblem, Skin.Bad);
-            else if (!cablesOk) SetStatus("Couldn't create the virtual microphone. Is PipeWire (with pipewire-pulse) running?", Skin.Bad);
+            else if (!cablesOk) SetStatus(Audio.CableHint, Skin.Bad);
             else SetStatus("Running. Changes apply live.", Skin.Good);
         }
 

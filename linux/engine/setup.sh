@@ -7,6 +7,7 @@
 #   ./setup.sh --extras   + translation model and voice packages (~4 GB more)
 #
 # Needs python (or uv) and curl.   Arch: python curl    Debian: python3-venv curl    Fedora: python3 curl
+# macOS: python3 (comes with the Xcode command line tools, or: brew install python); curl is built in.
 # With "uv" installed a private Python 3.13 is used, which the speech packages are
 # certain to support; otherwise the system's Python is used.
 set -euo pipefail
@@ -35,7 +36,11 @@ fi
 pip() { "$PY" -m pip install --disable-pip-version-check "$@"; }
 
 # 2. speech to text (GPU via NVIDIA's CUDA libraries from PyPI; falls back to the CPU)
-pip faster-whisper ctranslate2 nvidia-cublas-cu12 nvidia-cudnn-cu12
+if [ "$(uname)" = "Darwin" ]; then
+    pip faster-whisper ctranslate2          # macOS: no NVIDIA cards; runs on the CPU
+else
+    pip faster-whisper ctranslate2 nvidia-cublas-cu12 nvidia-cudnn-cu12
+fi
 
 # 3. Whisper large-v3
 W="$E/models/whisper-large-v3"; mkdir -p "$W"

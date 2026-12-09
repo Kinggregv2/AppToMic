@@ -98,11 +98,11 @@ namespace AppToMic
         {
             string script = Path.Combine(SpeechEngine.Shipped, "setup.sh");
             if (!File.Exists(script)) { Say("The installer (engine/setup.sh) is missing from the program's folder.", Skin.Bad); return; }
-            if (!Has("python3") && !Has("uv")) { Say("Python is needed first.  Arch: sudo pacman -S python    Debian/Ubuntu: sudo apt install python3-venv    Fedora: sudo dnf install python3", Skin.Bad); return; }
+            if (!Has("python3") && !Has("uv")) { Say(OperatingSystem.IsMacOS() ? "Python is needed first.  In Terminal: xcode-select --install   (or: brew install python)" : "Python is needed first.  Arch: sudo pacman -S python    Debian/Ubuntu: sudo apt install python3-venv    Fedora: sudo dnf install python3", Skin.Bad); return; }
             int venvOk;
             if (!Has("uv") && (Sh.Run(out venvOk, "python3", "-c", "import venv, ensurepip") == null || venvOk != 0))
             { Say("Python's venv module is missing.  Debian/Ubuntu: sudo apt install python3-venv", Skin.Bad); return; }
-            if (!Has("curl")) { Say("curl is needed first.  Arch: sudo pacman -S curl    Debian/Ubuntu: sudo apt install curl    Fedora: sudo dnf install curl", Skin.Bad); return; }
+            if (!Has("curl")) { Say(OperatingSystem.IsMacOS() ? "curl is missing (it normally comes with macOS)" : "curl is needed first.  Arch: sudo pacman -S curl    Debian/Ubuntu: sudo apt install curl    Fedora: sudo dnf install curl", Skin.Bad); return; }
             bool all = extras.IsChecked == true;
             long needGb = all ? 10 : 6;
             try
