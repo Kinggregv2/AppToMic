@@ -52,6 +52,15 @@ namespace AppToMic
             return null;
         }
 
+        static bool Wayland
+        {
+            get
+            {
+                return Environment.GetEnvironmentVariable("APPTOMIC_SCREEN") != "x11"
+                    && (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY")) || Environment.GetEnvironmentVariable("XDG_SESSION_TYPE") == "wayland");
+            }
+        }
+
         static bool OnPath(string tool) { var o = Sh.Run("sh", "-c", "command -v " + tool); return o != null && o.Trim().Length > 0; }
         static string Model(string name) { return Path.Combine(SpeechEngine.Dir, "models", name, "model.bin"); }
 
@@ -68,8 +77,10 @@ namespace AppToMic
                 case "ffmpeg": have = OnPath("ffmpeg"); break;
                 case "yt-dlp": have = OnPath("yt-dlp"); break;
                 case "v4l2loopback": have = OperatingSystem.IsMacOS() || VirtualCamNode.Devices().Count > 0; break;
-                case "gstreamer": have = OperatingSystem.IsMacOS() || Environment.GetEnvironmentVariable("WAYLAND_DISPLAY") == null
-                                        || (OnPath("gst-launch-1.0") && Sh.Run("sh", "-c", "gst-inspect-1.0 pipewiresrc >/dev/null 2>&1 && echo yes") is string g && g.Contains("yes")); break;
+                // every element the Wayland capture pipeline uses (Screen.cs): pipewiresrc (PipeWire plugin),
+                // videoconvert (plugins-base), y4menc (plugins-good)
+                case "gstreamer": have = OperatingSystem.IsMacOS() || !Wayland
+                                        || (OnPath("gst-launch-1.0") && Sh.Run("sh", "-c", "gst-inspect-1.0 pipewiresrc >/dev/null 2>&1 && gst-inspect-1.0 videoconvert >/dev/null 2>&1 && gst-inspect-1.0 y4menc >/dev/null 2>&1 && echo yes") is string g && g.Contains("yes")); break;
                 case "speech": have = SpeechEngine.Installed && File.Exists(Model("whisper-large-v3")); break;
                 case "speech-extras": have = SpeechEngine.Installed && File.Exists(Model("nllb-200-3.3B")); break;
                 default: have = true; break;
