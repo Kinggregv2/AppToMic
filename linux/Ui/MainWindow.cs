@@ -20,7 +20,7 @@ namespace AppToMic
         readonly Engine engine = new Engine();
         Graph graph;
         readonly NodeEditor editor = new NodeEditor();
-        readonly Btn tabNodes = new Btn("Nodes"), tabControls = new Btn("Controls"), cablesBtn = new Btn("Virtual cables"), speechBtn = new Btn("Speech engine"), modulesBtn = new Btn("Premade modules…"), importBtn = new Btn("Import…"), exportBtn = new Btn("Export…");
+        readonly Btn tabNodes = new Btn("Nodes"), tabControls = new Btn("Controls"), cablesBtn = new Btn("Virtual cables"), speechBtn = new Btn("Speech engine"), modulesBtn = new Btn("Premade modules…"), tidyBtn = new Btn("Tidy layout"), importBtn = new Btn("Import…"), exportBtn = new Btn("Export…");
         readonly WrapPanel controlsPage = new WrapPanel { Margin = new Thickness(16) };
         readonly ScrollViewer controlsScroll = new ScrollViewer { IsVisible = false };
         readonly TextBlock noControls = Skin.Label("", Skin.Dim);
@@ -56,9 +56,11 @@ namespace AppToMic
             importBtn.Margin = new Thickness(16, 0, 0, 0);
             importBtn.Click += delegate { ImportLayout(); };
             modulesBtn.Click += delegate { ShowModules(); };
+            tidyBtn.Click += delegate { ShowPage(false); editor.TidyUp(); };
+            ToolTip.SetTip(tidyBtn, "Arrange the nodes left to right along the wires, no overlaps (Ctrl+L). Only the selected ones if several are selected. Ctrl+Z undoes it.");
             exportBtn.Click += delegate { ExportLayout(); };
             status.Margin = new Thickness(10, 0, 0, 0);
-            bar.Children.Add(cablesBtn); bar.Children.Add(speechBtn); bar.Children.Add(modulesBtn); bar.Children.Add(importBtn); bar.Children.Add(exportBtn); bar.Children.Add(status);
+            bar.Children.Add(cablesBtn); bar.Children.Add(speechBtn); bar.Children.Add(modulesBtn); bar.Children.Add(tidyBtn); bar.Children.Add(importBtn); bar.Children.Add(exportBtn); bar.Children.Add(status);
 
             help.Margin = new Thickness(8, 0); help.Height = 26; help.TextTrimming = TextTrimming.CharacterEllipsis;
             var helpRow = new Border { Height = 26, Child = help };
