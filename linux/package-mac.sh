@@ -52,11 +52,11 @@ EOF
     if command -v codesign >/dev/null 2>&1; then
         # ad-hoc: every file in Contents/MacOS signed on its own (the .NET files that aren't code too, or the app's
         # signature counts them as unsigned parts), then the app itself
-        # some files come out of the build dated a little in the future, which codesign refuses: date them all now
-        find "$APP" -exec touch {} +
+        # Some .NET files come with Microsoft's signature on them, which codesign refuses to replace ("timestamps
+        # differ … check your system clock"): each file's old signature is taken off first.
         # (the main program last, as part of the app: signing it on its own signs the whole app, which then finds
         # the files not signed yet)
-        find "$APP/Contents/MacOS" -type f ! -path "$APP/Contents/MacOS/AppToMic" -print0 | while IFS= read -r -d '' f; do codesign --force --timestamp=none -s - "$f"; done
+        find "$APP/Contents/MacOS" -type f ! -path "$APP/Contents/MacOS/AppToMic" -print0 | while IFS= read -r -d '' f; do codesign --remove-signature "$f" 2>/dev/null || true; codesign --force --timestamp=none -s - "$f"; done
         codesign --force --timestamp=none -s - "$APP"
         codesign --verify --verbose=1 "$APP"
         (cd "$WORK/$ARCH" && ditto -c -k --keepParent "$NAME.app" "$OLDPWD/$OUT")
