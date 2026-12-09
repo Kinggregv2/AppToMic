@@ -23,7 +23,7 @@ namespace AppToMic
         readonly Engine engine = new Engine();
         Graph graph;
         readonly NodeEditor editor = new NodeEditor();
-        readonly Button tabNodes = new Button(), tabControls = new Button(), cablesBtn = new Button(), speechBtn = new Button(), modulesBtn = new Button(), tidyBtn = new Button(), importBtn = new Button(), exportBtn = new Button();
+        readonly Button tabNodes = new Button(), tabControls = new Button(), cablesBtn = new Button(), speechBtn = new Button(), modulesBtn = new Button(), tidyBtn = new Button(), undoBtn = new Button(), redoBtn = new Button(), profileBtn = new Button(), importBtn = new Button(), exportBtn = new Button();
         readonly FlowLayoutPanel controlsPage = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(16), Visible = false };
         readonly Label noControls = new Label { AutoSize = true, Margin = new Padding(4) };
         readonly System.Windows.Forms.Timer controlsTick = new System.Windows.Forms.Timer { Interval = 250 };
@@ -49,6 +49,14 @@ namespace AppToMic
             foreach (var b in new[] { tabNodes, tabControls }) { b.AutoSize = true; b.MinimumSize = new Size(90, 30); bar.Controls.Add(b); }
             tabNodes.Click += delegate { ShowPage(false); };
             tabControls.Click += delegate { ShowPage(true); };
+            Profiles.Dir = Path.Combine(Dir, "profiles");
+            undoBtn.Text = "Undo"; redoBtn.Text = "Redo";
+            foreach (var b in new[] { profileBtn, undoBtn, redoBtn }) { b.AutoSize = true; b.MinimumSize = new Size(0, 30); bar.Controls.Add(b); }
+            profileBtn.Margin = new Padding(16, 3, 3, 3); undoBtn.Margin = new Padding(16, 3, 3, 3);
+            profileBtn.Click += delegate { ShowProfiles(); };
+            undoBtn.Click += delegate { Step(history.Undo(), "Undone"); };
+            redoBtn.Click += delegate { Step(history.Redo(), "Redone"); };
+            autoTick.Tick += delegate { AutoSwitch(); };
             status.AutoSize = true; status.Margin = new Padding(10, 9, 3, 3);
             cablesBtn.Text = "Virtual cables"; cablesBtn.AutoSize = true; cablesBtn.MinimumSize = new Size(0, 30); cablesBtn.Margin = new Padding(16, 3, 3, 3);
             cablesBtn.Click += delegate { using (var w = new CablesWindow()) w.ShowDialog(this); };
@@ -107,6 +115,10 @@ namespace AppToMic
             ShowPage(false);
             StartEngine();   // always running while the window is open
             Installer.EnsureFor(Snapshot());   // anything the layout's nodes need that isn't on this computer yet
+            if (!File.Exists(Profiles.PathOf(Profiles.Current))) try { graph.Save(Profiles.PathOf(Profiles.Current)); } catch { }
+            history.Record(graph.ToText());
+            UpdateButtons();
+            autoTick.Start();
             FormClosing += delegate { Save(); engine.Stop(); AppMute.ReleaseAll(); SpeechEngine.Shutdown(); SpeechSetupWindow.StopInstall(); };
             AppDomain.CurrentDomain.ProcessExit += delegate { AppMute.ReleaseAll(); };
             AppDomain.CurrentDomain.UnhandledException += delegate { AppMute.ReleaseAll(); };
@@ -383,7 +395,113 @@ namespace AppToMic
             return g;
         }
 
-        void Save() { try { graph.Save(GraphPath); } catch { } }
+        readonly History history = new History();
+        bool restoring;          // an undo/redo/profile switch is being applied: not a new step of its own
+        string autoFrom;         // the profile in use before an app switched one in by itself
+        readonly System.Windows.Forms.Timer autoTick = new System.Windows.Forms.Timer { Interval = 3000 };
+
+        void Save()
+        {
+            try { graph.Save(GraphPath); graph.Save(Profiles.PathOf(Profiles.Current)); } catch { }
+            if (!restoring) history.Record(graph.ToText());
+            UpdateButtons();
+        }
+
+        void UpdateButtons()
+        {
+            undoBtn.Enabled = history.CanUndo; redoBtn.Enabled = history.CanRedo;
+            profileBtn.Text = "Profile: " + Profiles.Current.Replace("&", "&&") + " ▾";
+        }
+
+        // ---------------------------------------------------------------- undo / redo
+        void Step(string text, string what)
+        {
+            if (text == null) return;
+            Graph g;
+            try { g = Graph.FromText(text); } catch (Exception e) { SetStatus(what + " failed: " + e.Message, Theme.Bad); return; }
+            restoring = true;
+            try { ApplyLayout(g, what); } finally { restoring = false; }
+            UpdateButtons();
+        }
+
+        // ---------------------------------------------------------------- profiles
+        void SwitchProfile(string name, string why)
+        {
+            if (name == Profiles.Current) return;
+            Graph g;
+            try { g = Graph.Load(Profiles.PathOf(name)); } catch (Exception e) { SetStatus("Couldn't open the profile: " + e.Message, Theme.Bad); return; }
+            Save();                       // the profile being left keeps its latest state
+            Profiles.Current = name;
+            history.Clear();
+            restoring = true;
+            try { ApplyLayout(g, why); } finally { restoring = false; }
+            history.Record(graph.ToText());
+            UpdateButtons();
+        }
+
+        void ShowProfiles()
+        {
+            var menu = new ContextMenuStrip { ShowImageMargin = false };
+            string cur = Profiles.Current;
+            foreach (var p in Profiles.All())
+            {
+                var name = p;
+                menu.Items.Add((name == cur ? "✓  " : "     ") + name.Replace("&", "&&"), null, delegate { autoFrom = null; SwitchProfile(name, "Profile: " + name); });
+            }
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Save the layout as a new profile…", null, delegate
+            {
+                var n = Profiles.Clean(Theme.Prompt(this, "New profile", "", "Save"));
+                if (n.Length == 0) return;
+                if (File.Exists(Profiles.PathOf(n))) { SetStatus("There's already a profile called \"" + n + "\"", Theme.Bad); return; }
+                Save();
+                Profiles.Current = n; Save();
+                SetStatus("Saved as the profile \"" + n + "\". Changes now go into it.", Theme.Good);
+            });
+            menu.Items.Add("Rename \"" + cur.Replace("&", "&&") + "\"…", null, delegate
+            {
+                var n = Profiles.Clean(Theme.Prompt(this, "Rename profile", cur, "Rename"));
+                if (n.Length == 0 || n == cur) return;
+                if (File.Exists(Profiles.PathOf(n))) { SetStatus("There's already a profile called \"" + n + "\"", Theme.Bad); return; }
+                Save(); Profiles.Rename(cur, n); UpdateButtons();
+            });
+            menu.Items.Add("Switch to \"" + cur.Replace("&", "&&") + "\" by itself while these apps run…", null, delegate
+            {
+                var apps = Theme.Prompt(this, "Apps that switch to \"" + cur + "\" (program names, comma separated, e.g. discord, obs64)", Profiles.AppsFor(cur), "Save");
+                if (apps == null) return;
+                Profiles.SetAppsFor(cur, apps);
+                SetStatus(apps.Trim().Length > 0 ? "\"" + cur + "\" switches in while " + Profiles.AppsFor(cur) + " runs." : "\"" + cur + "\" no longer switches in by itself.", Theme.Good);
+            });
+            var others = Profiles.All().Where(x => x != cur).ToList();
+            var del = menu.Items.Add("Delete \"" + cur.Replace("&", "&&") + "\"", null, delegate
+            {
+                if (MessageBox.Show(this, "Delete the profile \"" + cur + "\"? Its layout is gone after this.", "Delete profile", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+                SwitchProfile(others[0], "Profile: " + others[0]);
+                Profiles.Delete(cur); UpdateButtons();
+            });
+            del.Enabled = others.Count > 0;
+            menu.Closed += delegate { BeginInvoke((Action)menu.Dispose); };
+            menu.Show(profileBtn, new Point(0, profileBtn.Height));
+        }
+
+        // a profile set to switch in while an app runs; the one before comes back when it closes
+        void AutoSwitch()
+        {
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string want = Profiles.Wanted();
+                try
+                {
+                    BeginInvoke((Action)(() =>
+                    {
+                        string cur = Profiles.Current;
+                        if (want != null && want != cur) { if (autoFrom == null) autoFrom = cur; SwitchProfile(want, "Profile: " + want + " (an app it's set for started)"); }
+                        else if (want == null && autoFrom != null) { string back = autoFrom; autoFrom = null; if (File.Exists(Profiles.PathOf(back))) SwitchProfile(back, "Profile: " + back + " (back after the app closed)"); }
+                    }));
+                }
+                catch { }
+            });
+        }
 
         // ---------------------------------------------------------------- import / export
         const string LayoutFilter = "App to Mic layout (*.atm)|*.atm|All files|*.*";
@@ -451,10 +569,10 @@ namespace AppToMic
             var answer = MessageBox.Show(this, "Replace your current layout with \"" + Path.GetFileNameWithoutExtension(path) + "\" (" + loaded.Nodes.Count + " nodes)?\n\nExport first if you want to keep the current one.",
                 "Import layout", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
             if (answer != DialogResult.Yes) return;
-            ApplyLayout(loaded, Path.GetFileName(path));
+            ApplyLayout(loaded, "Imported " + Path.GetFileName(path));
         }
 
-        void ApplyLayout(Graph loaded, string name)
+        void ApplyLayout(Graph loaded, string message)
         {
             engine.Stop();                 // closes devices and gives apps their normal mic/volume back
             graph = loaded;
@@ -464,7 +582,7 @@ namespace AppToMic
             Save();
             editor.Invalidate();
             if (controlsPage.Visible) RefreshControls();
-            SetStatus("Imported " + name, Theme.Good);
+            SetStatus(message, Theme.Good);
         }
 
         void StartEngine()

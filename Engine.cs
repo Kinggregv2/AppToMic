@@ -874,6 +874,19 @@ namespace AppToMic
         // ---- save / load
         public void Save(string path)
         {
+            var lines = Lines();
+            Directory.CreateDirectory(Path.GetDirectoryName(path));
+            // written next to the file and moved into place, so a crash mid-save can't leave half a layout
+            string tmp = path + ".tmp";
+            File.WriteAllLines(tmp, lines);
+            MoveOver(tmp, path);
+        }
+
+        // the layout as text (what Save writes; FromText reads it back)
+        public string ToText() { return string.Join("\n", Lines()); }
+
+        List<string> Lines()
+        {
             var lines = new List<string>();
             lock (Lock)
             {
@@ -888,10 +901,11 @@ namespace AppToMic
                 }
                 foreach (var l in Links) lines.Add("link\t" + l.From.Id + "\t" + l.To.Id + "\t" + l.Port + "\t" + l.FromPort);
             }
-            Directory.CreateDirectory(Path.GetDirectoryName(path));
-            // written next to the file and moved into place, so a crash mid-save can't leave half a layout
-            string tmp = path + ".tmp";
-            File.WriteAllLines(tmp, lines);
+            return lines;
+        }
+
+        static void MoveOver(string tmp, string path)
+        {
             try { if (File.Exists(path)) File.Replace(tmp, path, null); else File.Move(tmp, path); }
             catch (IOException) { File.Copy(tmp, path, true); File.Delete(tmp); }   // drives where File.Replace isn't offered (network, FAT32, …)
             catch (UnauthorizedAccessException) { File.Copy(tmp, path, true); File.Delete(tmp); }
