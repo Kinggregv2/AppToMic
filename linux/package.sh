@@ -1,9 +1,15 @@
 #!/usr/bin/env bash
-# Builds installable packages into ./dist:
-#   apptomic_<version>_amd64.deb          Debian, Ubuntu, Mint, …
-#   apptomic-<version>-1.x86_64.rpm       Fedora
-#   apptomic-<version>-1-x86_64.pkg.tar.zst   Arch, CachyOS, …   (only where makepkg exists, so on Arch)
-#   AppToMic-<version>-linux-x64.tar.gz   anything else: unpack and run AppToMic/AppToMic
+# Builds installable packages into ./dist, for three kinds of processor:
+#   x64    64-bit Intel/AMD PCs
+#   arm64  64-bit ARM: Raspberry Pi 4/5/400/500 with a 64-bit system, other ARM boards and laptops
+#   arm    32-bit ARM: Raspberry Pi with a 32-bit system (armv7)
+# For each one (shown for x64):
+#   apptomic_<version>_amd64.deb          Debian, Ubuntu, Mint, Raspberry Pi OS, …   (arm64 / armhf)
+#   apptomic-<version>-1.x86_64.rpm       Fedora                                     (aarch64 / armv7hl)
+#   apptomic-<version>-1-x86_64.pkg.tar.zst   Arch, CachyOS, Arch Linux ARM … (aarch64 / armv7h; only where makepkg exists)
+#   AppToMic-<version>-linux-x64.tar.gz   anything else: unpack and run AppToMic/AppToMic   (linux-arm64 / linux-arm)
+# (32-bit Intel PCs can't be built for: .NET has no 32-bit Intel version for Linux.)
+#   ARCHES="arm64" bash package.sh 1.2.3    only some of them
 # The packages carry their own .NET, so nothing .NET has to be installed where they run.
 #
 #   bash package.sh [version]               (default version: 1.0.0)
@@ -17,21 +23,33 @@ cd "$(dirname "${BASH_SOURCE[0]}")"
 
 VERSION="${1:-1.0.0}"
 ARCH_ONLY=0; [ "${2:-}" = "--arch-only" ] && ARCH_ONLY=1
-TARBALL="dist/AppToMic-${VERSION}-linux-x64.tar.gz"
 HOMEPAGE="https://github.com/Kinggregv2/AppToMic"
 MAINTAINER="Kinggregv2 <Kinggregv2@users.noreply.github.com>"
 SUMMARY="Route app audio and your microphone into a virtual microphone"
 
-WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
+mkdir -p dist
+
+pack() {
+local RID_ARCH="$1" DEBARCH RPMARCH PACARCH
+case "$RID_ARCH" in
+    x64)   DEBARCH=amd64; RPMARCH=x86_64;  PACARCH=x86_64 ;;
+    arm64) DEBARCH=arm64; RPMARCH=aarch64; PACARCH=aarch64 ;;
+    arm)   DEBARCH=armhf; RPMARCH=armv7hl; PACARCH=armv7h ;;
+    *) echo "Unknown processor type: $RID_ARCH"; return 1 ;;
+esac
+local TARBALL="dist/AppToMic-${VERSION}-linux-${RID_ARCH}.tar.gz"
+if [ "$ARCH_ONLY" = 1 ] && [ ! -f "$TARBALL" ]; then echo "No $TARBALL: skipping $RID_ARCH"; return 0; fi
+echo "=== $RID_ARCH"
+WORK="$(mktemp -d)"
 ROOT="$WORK/root"                      # what ends up on the target, as it will lie there
 APP="$ROOT/opt/apptomic"
-mkdir -p "$APP" "$ROOT/usr/bin" "$ROOT/usr/share/applications" "$ROOT/usr/share/doc/apptomic" dist
+mkdir -p "$APP" "$ROOT/usr/bin" "$ROOT/usr/share/applications" "$ROOT/usr/share/doc/apptomic"
 
 if [ "$ARCH_ONLY" = 1 ]; then
     tar -xzf "$TARBALL" -C "$APP" --strip-components=1 --no-same-owner
     rm -f "$APP/README.md" "$APP/LICENSE"
 else
-    dotnet publish -c Release -r linux-x64 --self-contained true -p:DebugType=none -o "$APP"
+    dotnet publish -c Release -r "linux-$RID_ARCH" --self-contained true -p:DebugType=none -o "$APP"
 fi
 
 printf '#!/bin/sh\nexec /opt/apptomic/AppToMic "$@"\n' > "$ROOT/usr/bin/apptomic"
@@ -59,7 +77,7 @@ DEB="$WORK/deb"; mkdir -p "$DEB/DEBIAN"; cp -a "$ROOT/." "$DEB/"
 cat > "$DEB/DEBIAN/control" <<EOF
 Package: apptomic
 Version: $VERSION
-Architecture: amd64
+Architecture: $DEBARCH
 Maintainer: $MAINTAINER
 Section: sound
 Priority: optional
@@ -72,7 +90,7 @@ Description: $SUMMARY
  A node editor for sound: pick an app, your microphone, a file or the screen, process it,
  and send it into calls as if it were a microphone or a camera. Everything runs locally.
 EOF
-dpkg-deb --root-owner-group --build "$DEB" "dist/apptomic_${VERSION}_amd64.deb" >/dev/null
+dpkg-deb --root-owner-group --build "$DEB" "dist/apptomic_${VERSION}_${DEBARCH}.deb" >/dev/null
 
 # ---------------------------------------------------------------- .rpm
 RPM="$WORK/rpm"; mkdir -p "$RPM/SPECS"
@@ -83,7 +101,6 @@ Release:        1
 Summary:        $SUMMARY
 License:        Unlicense
 URL:            $HOMEPAGE
-BuildArch:      x86_64
 AutoReqProv:    no
 Requires:       glibc, libgcc, libstdc++, libicu, fontconfig, freetype, libX11, libICE, libSM, libXrandr, libXi, libXcursor, libXext
 Requires:       pulseaudio-libs, pulseaudio-utils, pipewire, pipewire-utils, pipewire-pulseaudio, wireplumber, /usr/bin/ffmpeg
@@ -113,8 +130,9 @@ cp -a "$ROOT/." %{buildroot}/
 /usr/share/doc/apptomic
 EOF
 # format 4: readable by every rpm in use (a newer rpmbuild would otherwise write format 6)
-rpmbuild -bb --quiet --target x86_64 --define "_topdir $RPM" --define "_rpmdir $RPM/out" --define "_rpmformat 4" "$RPM/SPECS/apptomic.spec"
-cp "$RPM/out/x86_64/apptomic-${VERSION}-1.x86_64.rpm" dist/
+# (no BuildArch in the spec: with one, rpmbuild refuses to pack for another processor than its own; --target says it)
+rpmbuild -bb --quiet --target "$RPMARCH-linux" --define "_topdir $RPM" --define "_rpmdir $RPM/out" --define "_rpmformat 4" "$RPM/SPECS/apptomic.spec"
+cp "$RPM/out/$RPMARCH/apptomic-${VERSION}-1.$RPMARCH.rpm" dist/
 
 # ---------------------------------------------------------------- .tar.gz
 TAR="$WORK/tar/AppToMic"; mkdir -p "$TAR"; cp -a "$APP/." "$TAR/"
@@ -134,7 +152,7 @@ pkgname=apptomic
 pkgver=$VERSION
 pkgrel=1
 pkgdesc="$SUMMARY"
-arch=('x86_64')
+arch=('$PACARCH')
 url="$HOMEPAGE"
 license=('Unlicense')
 depends=('glibc' 'gcc-libs' 'icu' 'fontconfig' 'freetype2' 'libx11' 'libice' 'libsm' 'libxrandr' 'libxi' 'libxcursor' 'libxext'
@@ -160,7 +178,13 @@ package() {
 }
 EOF
     HERE="$PWD"
-    (cd "$ARCHDIR" && PKGDEST="$HERE/dist" PKGEXT=.pkg.tar.zst makepkg -f --nodeps >/dev/null)
+    # makepkg packs for the processor its configuration names: a copy that names this one
+    sed -e "s/^CARCH=.*/CARCH=\"$PACARCH\"/" -e "s/^CHOST=.*/CHOST=\"$PACARCH-unknown-linux-gnu\"/" /etc/makepkg.conf > "$WORK/makepkg.conf"
+    (cd "$ARCHDIR" && PKGDEST="$HERE/dist" PKGEXT=.pkg.tar.zst makepkg --config "$WORK/makepkg.conf" -f --nodeps >/dev/null)
 fi
+rm -rf "$WORK"
+}
+
+for A in ${ARCHES:-x64 arm64 arm}; do pack "$A"; done
 
 echo "Packages:"; ls -l dist | tail -n +2

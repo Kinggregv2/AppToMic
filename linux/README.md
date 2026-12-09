@@ -34,6 +34,26 @@ Fedora's own ffmpeg (`ffmpeg-free`) leaves out some formats; the full one is in 
 
 **Anything else:** unpack `AppToMic-*-linux-x64.tar.gz` and run `AppToMic/AppToMic`.
 
+### Raspberry Pi and other ARM computers
+
+Every package also comes for ARM. Pick the one for your system's processor type (`uname -m` prints it):
+
+| `uname -m` | Computers | Packages |
+| --- | --- | --- |
+| `aarch64` | Raspberry Pi 4, 400, 5, 500 with a 64-bit system (the default since 2022), Orange Pi 5, Radxa Rock 5, Pinebook Pro, Apple Silicon Macs with Asahi Linux, Snapdragon laptops with Linux | `apptomic_*_arm64.deb`, `apptomic-*.aarch64.rpm`, `apptomic-*-aarch64.pkg.tar.zst` (Arch Linux ARM), `AppToMic-*-linux-arm64.tar.gz` |
+| `armv7l` | Raspberry Pi 4/400 (and 3) with a 32-bit system | `apptomic_*_armhf.deb`, `apptomic-*.armv7hl.rpm`, `apptomic-*-armv7h.pkg.tar.zst`, `AppToMic-*-linux-arm.tar.gz` |
+
+Raspberry Pi OS uses PipeWire since 2023 ("Bookworm"). 4 GB of memory is enough; the speech engine wants 8 GB.
+32-bit Intel PCs (`i686`) can't run the Linux version: .NET has no 32-bit Intel version for Linux. Windows (32-bit) runs on them.
+
+### Elbrus
+
+There is no Elbrus (e2k) build: .NET, which App to Mic is written in, doesn't exist for Elbrus. Elbrus systems (Elbrus OS,
+Astra Linux, ALT Linux for e2k) can run 64-bit Intel/AMD Linux programs through the binary translator that comes with
+them, so the way to run App to Mic there is the x64 download, `AppToMic-*-linux-x64.tar.gz`, in that x86-64 environment.
+It also needs the x86-64 versions of PipeWire's client library (`libpulse`), fontconfig, FreeType, X11 and ICU there,
+and ffmpeg for video. This is untested: if you have an Elbrus computer, please tell how it goes.
+
 After installing a package, start "App to Mic" from the app menu or run `apptomic`.
 
 ### From the sources (Arch)
