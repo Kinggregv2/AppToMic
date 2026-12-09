@@ -20,7 +20,7 @@ namespace AppToMic
         readonly Engine engine = new Engine();
         Graph graph;
         readonly NodeEditor editor = new NodeEditor();
-        readonly Btn tabNodes = new Btn("Nodes"), tabControls = new Btn("Controls"), cablesBtn = new Btn("Virtual cables"), speechBtn = new Btn("Speech engine"), modulesBtn = new Btn("Premade modules…"), tidyBtn = new Btn("Tidy layout"), importBtn = new Btn("Import…"), exportBtn = new Btn("Export…");
+        readonly Btn tabNodes = new Btn("Nodes"), tabControls = new Btn("Controls"), cablesBtn = new Btn("Virtual cables"), speechBtn = new Btn("Speech engine"), modulesBtn = new Btn("Premade modules…"), tidyBtn = new Btn("Tidy layout"), undoBtn = new Btn("Undo"), redoBtn = new Btn("Redo"), profileBtn = new Btn("Profile"), importBtn = new Btn("Import…"), exportBtn = new Btn("Export…");
         readonly WrapPanel controlsPage = new WrapPanel { Margin = new Thickness(16) };
         readonly ScrollViewer controlsScroll = new ScrollViewer { IsVisible = false };
         readonly TextBlock noControls = Skin.Label("", Skin.Dim);
@@ -35,12 +35,17 @@ namespace AppToMic
         readonly DispatcherTimer watch = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
         readonly DispatcherTimer saveSoon = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(800) };
         bool cablesOk;
+        readonly History history = new History();
+        bool restoring;          // an undo/redo/profile switch is being applied: not a new step of its own
+        string autoFrom;         // the profile in use before an app switched one in by itself
+        readonly DispatcherTimer autoTick = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
 
         public MainWindow()
         {
             Ui.Main = this;
             Param.OnUi = Ui.Post;   // numbers wired into settings change option lists on this thread
-            Title = "App to Mic";
+            Title = "Audio Nodes";
+            try { string ic = Path.Combine(AppPaths.Program, "icon.png"); if (File.Exists(ic)) Icon = new WindowIcon(ic); } catch { }
             Width = 1200; Height = 720; MinWidth = 640; MinHeight = 400;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Skin.Apply(this);
@@ -50,6 +55,13 @@ namespace AppToMic
             foreach (var b in new[] { tabNodes, tabControls }) { b.MinWidth = 90; bar.Children.Add(b); }
             tabNodes.Click += delegate { ShowPage(false); };
             tabControls.Click += delegate { ShowPage(true); };
+            Profiles.Dir = Path.Combine(AppPaths.Config, "profiles");
+            profileBtn.Margin = new Thickness(16, 0, 0, 0);
+            profileBtn.Click += delegate { ShowProfiles(); };
+            undoBtn.Margin = new Thickness(16, 0, 0, 0);
+            undoBtn.Click += delegate { Step(history.Undo(), "Undone"); };
+            redoBtn.Click += delegate { Step(history.Redo(), "Redone"); };
+            bar.Children.Add(profileBtn); bar.Children.Add(undoBtn); bar.Children.Add(redoBtn);
             cablesBtn.Margin = new Thickness(16, 0, 0, 0);
             cablesBtn.Click += async delegate { await new CablesWindow().ShowDialog(this); };
             speechBtn.Click += async delegate { await new SpeechSetupWindow().ShowDialog(this); };
@@ -97,7 +109,9 @@ namespace AppToMic
                 graph = DefaultGraph();
             }
             editor.Graph = graph;
-            editor.Changed += delegate { saveSoon.Stop(); saveSoon.Start(); };
+            editor.Changed += delegate { saveSoon.Stop(); saveSoon.Start(); Installer.EnsureFor(Snapshot()); };
+            // something a node needed got installed: start the nodes again so they pick it up
+            Installer.Installed += need => Ui.Post(() => { engine.Stop(); engine.Start(graph); SetStatus("Installed " + need + ". Running.", Skin.Good); });
             saveSoon.Tick += delegate { saveSoon.Stop(); Save(); };
 
             watch.Tick += delegate
@@ -109,6 +123,12 @@ namespace AppToMic
 
             ShowPage(false);
             StartEngine();   // always running while the window is open
+            Installer.EnsureFor(Snapshot());   // anything the layout's nodes need that isn't on this computer yet
+            if (!File.Exists(Profiles.PathOf(Profiles.Current))) try { graph.Save(Profiles.PathOf(Profiles.Current)); } catch { }
+            history.Record(graph.ToText());
+            UpdateButtons();
+            autoTick.Tick += delegate { AutoSwitch(); };
+            autoTick.Start();
             Closing += delegate { Save(); engine.Stop(); AppMute.ReleaseAll(); SpeechEngine.Shutdown(); SpeechSetupWindow.StopInstall(); };
             AppDomain.CurrentDomain.ProcessExit += delegate { AppMute.ReleaseAll(); };
             AppDomain.CurrentDomain.UnhandledException += delegate { AppMute.ReleaseAll(); };
@@ -381,7 +401,103 @@ namespace AppToMic
             return g;
         }
 
-        void Save() { try { graph.Save(GraphPath); } catch { } }
+        void Save()
+        {
+            try { graph.Save(GraphPath); graph.Save(Profiles.PathOf(Profiles.Current)); } catch { }
+            if (!restoring) history.Record(graph.ToText());
+            UpdateButtons();
+        }
+
+        void UpdateButtons()
+        {
+            undoBtn.IsEnabled = history.CanUndo; redoBtn.IsEnabled = history.CanRedo;
+            profileBtn.Content = "Profile: " + Profiles.Current + " ▾";
+        }
+
+        // ---------------------------------------------------------------- undo / redo
+        void Step(string text, string what)
+        {
+            if (text == null) return;
+            Graph g;
+            try { g = Graph.FromText(text); } catch (Exception e) { SetStatus(what + " failed: " + e.Message, Skin.Bad); return; }
+            restoring = true;
+            try { ApplyLayout(g, what); } finally { restoring = false; }
+            UpdateButtons();
+        }
+
+        // ---------------------------------------------------------------- profiles
+        void SwitchProfile(string name, string why)
+        {
+            if (name == Profiles.Current) return;
+            Graph g;
+            try { g = Graph.Load(Profiles.PathOf(name)); } catch (Exception e) { SetStatus("Couldn't open the profile: " + e.Message, Skin.Bad); return; }
+            Save();                       // the profile being left keeps its latest state
+            Profiles.Current = name;
+            history.Clear();
+            restoring = true;
+            try { ApplyLayout(g, why); } finally { restoring = false; }
+            history.Record(graph.ToText());
+            UpdateButtons();
+        }
+
+        void ShowProfiles()
+        {
+            var menu = new ContextMenu();
+            string cur = Profiles.Current;
+            foreach (var p in Profiles.All())
+            {
+                var name = p;
+                menu.Items.Add(Ui.Item((name == cur ? "✓  " : "     ") + name, () => { autoFrom = null; SwitchProfile(name, "Profile: " + name); }));
+            }
+            menu.Items.Add(new Separator());
+            menu.Items.Add(Ui.Item("Save the layout as a new profile…", async () =>
+            {
+                var n = Profiles.Clean(await Ui.Prompt(this, "New profile", "", "Save", false, true));
+                if (n.Length == 0) return;
+                if (File.Exists(Profiles.PathOf(n))) { SetStatus("There's already a profile called \"" + n + "\"", Skin.Bad); return; }
+                Save();
+                Profiles.Current = n; Save();
+                SetStatus("Saved as the profile \"" + n + "\". Changes now go into it.", Skin.Good);
+            }));
+            menu.Items.Add(Ui.Item("Rename \"" + cur + "\"…", async () =>
+            {
+                var n = Profiles.Clean(await Ui.Prompt(this, "Rename profile", cur, "Rename", false, true));
+                if (n.Length == 0 || n == cur) return;
+                if (File.Exists(Profiles.PathOf(n))) { SetStatus("There's already a profile called \"" + n + "\"", Skin.Bad); return; }
+                Save(); Profiles.Rename(cur, n); UpdateButtons();
+            }));
+            menu.Items.Add(Ui.Item("Switch to \"" + cur + "\" by itself while these apps run…", async () =>
+            {
+                var apps = await Ui.Prompt(this, "Apps that switch to \"" + cur + "\" (program names, comma separated, e.g. discord, obs)", Profiles.AppsFor(cur), "Save", false, true);
+                if (apps == null) return;
+                Profiles.SetAppsFor(cur, apps);
+                SetStatus(apps.Trim().Length > 0 ? "\"" + cur + "\" switches in while " + Profiles.AppsFor(cur) + " runs." : "\"" + cur + "\" no longer switches in by itself.", Skin.Good);
+            }));
+            var others = Profiles.All().Where(x => x != cur).ToList();
+            menu.Items.Add(Ui.Item("Delete \"" + cur + "\"", async () =>
+            {
+                if (!await Ui.Confirm(this, "Delete profile", "Delete the profile \"" + cur + "\"? Its layout is gone after this.")) return;
+                string next = others[0];
+                SwitchProfile(next, "Profile: " + next);
+                Profiles.Delete(cur); UpdateButtons();
+            }, others.Count > 0));
+            menu.Open(profileBtn);
+        }
+
+        // a profile set to switch in while an app runs; the one before comes back when it closes
+        void AutoSwitch()
+        {
+            System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+            {
+                string want = Profiles.Wanted();
+                Ui.Post(() =>
+                {
+                    string cur = Profiles.Current;
+                    if (want != null && want != cur) { if (autoFrom == null) autoFrom = cur; SwitchProfile(want, "Profile: " + want + " (an app it's set for started)"); }
+                    else if (want == null && autoFrom != null) { string back = autoFrom; autoFrom = null; if (File.Exists(Profiles.PathOf(back))) SwitchProfile(back, "Profile: " + back + " (back after the app closed)"); }
+                });
+            });
+        }
 
         string loadProblem;
 
@@ -400,7 +516,7 @@ namespace AppToMic
         // ---------------------------------------------------------------- import / export
         async void ExportLayout()
         {
-            string path = await Ui.PickSave(this, "Export layout", "My layout.atm", "atm", "App to Mic layout");
+            string path = await Ui.PickSave(this, "Export layout", "My layout.atm", "atm", "Audio Nodes layout");
             if (path == null) return;
             try { graph.Save(path); SetStatus("Exported to " + Path.GetFileName(path), Skin.Good); }
             catch (Exception e) { SetStatus("Export failed: " + e.Message, Skin.Bad); }
@@ -444,7 +560,7 @@ namespace AppToMic
 
         async void ImportLayout()
         {
-            string path = await Ui.PickOpen(this, "Import layout", "App to Mic layout", "*.atm");
+            string path = await Ui.PickOpen(this, "Import layout", "Audio Nodes layout", "*.atm");
             if (path == null) return;
             Graph loaded;
             try
@@ -455,10 +571,10 @@ namespace AppToMic
             catch (Exception e) { SetStatus("Import failed: " + e.Message, Skin.Bad); return; }
             bool yes = await Ui.Confirm(this, "Import layout", "Replace your current layout with \"" + Path.GetFileNameWithoutExtension(path) + "\" (" + loaded.Nodes.Count + " nodes)?\n\nExport first if you want to keep the current one.");
             if (!yes) return;
-            ApplyLayout(loaded, Path.GetFileName(path));
+            ApplyLayout(loaded, "Imported " + Path.GetFileName(path));
         }
 
-        void ApplyLayout(Graph loaded, string name)
+        void ApplyLayout(Graph loaded, string message)
         {
             engine.Stop();                 // closes devices and gives apps their normal mic/volume back
             graph = loaded;
@@ -468,7 +584,7 @@ namespace AppToMic
             Save();
             editor.Invalidate();
             if (controlsScroll.IsVisible) RefreshControls();
-            SetStatus("Imported " + name, Skin.Good);
+            SetStatus(message, Skin.Good);
         }
 
         void StartEngine()

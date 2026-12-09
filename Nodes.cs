@@ -34,6 +34,7 @@ namespace AppToMic
             E("appout", "App output (be an app's microphone)", "Outputs", () => new AppOutputNode()),
             E("textout", "Text output (.txt log)", "Outputs", () => new TextOutNode()),
             E("save", "Save (audio file or text log)", "Outputs", () => new SaveNode()),
+            E("recorder", "Recorder / instant replay (video + sound)", "Outputs", () => new RecorderNode()),
 
             E("denoise", "Noise suppression", "Voice cleanup", () => new DenoiseNode()),
             E("declick", "Click removal (keyboard/mouse)", "Voice cleanup", () => new DeclickNode()),
@@ -49,6 +50,7 @@ namespace AppToMic
             E("agc", "Auto loudness", "Volume & dynamics", () => new AgcNode()),
             E("comp", "Compressor", "Volume & dynamics", () => new CompressorNode()),
             E("limit", "Limiter", "Volume & dynamics", () => new LimiterNode()),
+            E("duck", "Ducking (A quieter while B plays)", "Volume & dynamics", () => new DuckNode()),
 
             E("eq", "Equalizer", "Tone & pitch", () => new EqNode()),
             E("pitch", "Pitch shift", "Tone & pitch", () => new PitchNode()),
@@ -73,7 +75,20 @@ namespace AppToMic
             E("youtube", "YouTube link (streamed)", "Video", () => new YouTubeNode()),
             E("crop", "Crop (cut edges off)", "Video", () => new CropNode()),
             E("resize","Resize (sharp up/down scaling)", "Video", () => new ResizeNode()),
+            E("imgstream", "Picture / MJPEG stream (as video)", "Video", () => new ImageStreamNode()),
+            E("pip", "Picture-in-picture (B in a corner of A)", "Video", () => new PipNode()),
+            E("multiview", "Multi-view (up to 4 side by side)", "Video", () => new MultiViewNode()),
+            E("greenscreen", "Green screen (take out the background)", "Video", () => new GreenScreenNode()),
+            E("overlay", "Picture overlay (logo, frame…)", "Video", () => new ImageOverlayNode()),
+            E("blur", "Blur / hide a region", "Video", () => new BlurNode()),
+            E("fliprotate", "Flip & rotate", "Video", () => new FlipRotateNode()),
+            E("grade", "Colour grading (light, colour, vignette, grain)", "Video", () => new ColourGradeNode()),
+            E("mixer", "Colour mixer (each colour on its own)", "Video", () => new ColourMixerNode()),
+            E("subtitles", "Live subtitles (text on the picture)", "Video", () => new SubtitlesNode()),
+            E("clock", "Clock / timer on the picture", "Video", () => new ClockNode()),
+            E("vdelay", "Video delay (lip sync)", "Video", () => new VideoDelayNode()),
             E("preview","Preview window", "Video", () => new PreviewNode()),
+            E("windowout", "Window output (share it as a window)", "Video", () => new WindowOutNode()),
             E("vcam", "Virtual camera (OBS Virtual Camera)", "Video", () => new VirtualCamNode()),
 
             E("note", "Note (text on the canvas)", "Routing", () => new NoteNode()),
@@ -93,6 +108,8 @@ namespace AppToMic
             E("nummath", "Math (add, subtract, multiply)", "Numbers", () => new NumMathNode()),
             E("compare", "Compare (number → on/off)", "Numbers", () => new CompareNode()),
             E("loudness", "Loudness → number", "Numbers", () => new LoudnessNode()),
+            E("motion", "Motion detect (video → on/off)", "Logic", () => new MotionNode()),
+            E("brightness", "Brightness → number (video)", "Numbers", () => new BrightnessNode()),
             E("numsplit", "Number → 16 on/off", "Numbers", () => new NumSplitNode()),
             E("numjoin", "16 on/off → number", "Numbers", () => new NumJoinNode()),
         };
@@ -258,6 +275,7 @@ namespace AppToMic
     // ================================================================== outputs
     class OutputNode : Node
     {
+        public override string[] Needs { get { return dev.Key == "" || dev.Label.IndexOf("CABLE", StringComparison.OrdinalIgnoreCase) >= 0 ? new[] { "vbcable" } : null; } }
         readonly Param dev, vol;
         volatile RenderWorker worker;
         float g = 1;

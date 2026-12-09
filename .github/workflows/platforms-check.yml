@@ -21,14 +21,14 @@ jobs:
           ARCHES=arm64 bash linux/package.sh 0.0.1
           ls -l linux/dist
       - name: Install the .deb (pulls in what it needs) and PipeWire
-        run: sudo apt-get install -y -qq ./linux/dist/apptomic_0.0.1_arm64.deb xvfb dbus-x11 pipewire-audio
+        run: sudo apt-get install -y -qq ./linux/dist/audionodes_0.0.1_arm64.deb xvfb dbus-x11 pipewire-audio
       - name: Self-test with PipeWire running
         run: |
-          file /opt/apptomic/AppToMic
+          file /opt/audionodes/AudioNodes
           export XDG_RUNTIME_DIR=$(mktemp -d); chmod 700 $XDG_RUNTIME_DIR
-          dbus-run-session -- bash -c 'pipewire & sleep 2; wireplumber & sleep 2; pipewire-pulse & sleep 3; apptomic --selftest; true'
+          dbus-run-session -- bash -c 'pipewire & sleep 2; wireplumber & sleep 2; pipewire-pulse & sleep 3; audionodes --selftest; true'
       - name: Window
-        run: xvfb-run -a apptomic --screenshot "$PWD/shot-linux-arm64.png"; ls -l shot-*.png
+        run: xvfb-run -a audionodes --screenshot "$PWD/shot-linux-arm64.png"; ls -l shot-*.png
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: linux-arm64, path: shot-*.png }
@@ -49,10 +49,10 @@ jobs:
       - name: Install and start it in 32-bit ARM Debian 13 (emulated)
         run: |
           docker run --rm --platform linux/arm/v7 -v "$PWD:/w" -w /w debian:trixie bash -c '
-            apt-get update -qq && apt-get install -y -qq file xvfb ./linux/dist/apptomic_0.0.1_armhf.deb >/dev/null
-            file /opt/apptomic/AppToMic
-            apptomic --selftest || true
-            xvfb-run -a apptomic --screenshot /w/shot-linux-arm32.png; ls -l /w/shot-*.png'
+            apt-get update -qq && apt-get install -y -qq file xvfb ./linux/dist/audionodes_0.0.1_armhf.deb >/dev/null
+            file /opt/audionodes/AudioNodes
+            audionodes --selftest || true
+            xvfb-run -a audionodes --screenshot /w/shot-linux-arm32.png; ls -l /w/shot-*.png'
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: linux-arm32, path: shot-*.png }
@@ -61,11 +61,11 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Build AppToMic.exe (Any CPU)
+      - name: Build AudioNodes.exe (Any CPU)
         shell: cmd
         run: build.cmd
       - uses: actions/upload-artifact@v4
-        with: { name: windows-exe, path: AppToMic.exe }
+        with: { name: windows-exe, path: AudioNodes.exe }
 
   windows-run:
     needs: windows-build
@@ -85,15 +85,15 @@ jobs:
         run: |
           if ('${{ matrix.mode }}' -eq '32-bit') {
             $cf = Get-ChildItem 'C:\Program Files (x86)\Microsoft SDKs\Windows' -Recurse -Filter CorFlags.exe | Select-Object -First 1
-            & $cf.FullName AppToMic.exe /32BITREQ+ /Force
+            & $cf.FullName AudioNodes.exe /32BITREQ+ /Force
           }
-          $p = Start-Process -FilePath .\AppToMic.exe -PassThru
+          $p = Start-Process -FilePath .\AudioNodes.exe -PassThru
           Start-Sleep -Seconds 15
           $p.Refresh()
-          if ($p.HasExited) { Write-Host "AppToMic.exe stopped with exit code $($p.ExitCode)"; Get-WinEvent -LogName Application -MaxEvents 5 | Format-List TimeCreated, ProviderName, Message; exit 1 }
+          if ($p.HasExited) { Write-Host "AudioNodes.exe stopped with exit code $($p.ExitCode)"; Get-WinEvent -LogName Application -MaxEvents 5 | Format-List TimeCreated, ProviderName, Message; exit 1 }
           Add-Type -MemberDefinition '[DllImport("kernel32.dll")] public static extern bool IsWow64Process2(IntPtr h, out ushort p, out ushort n);' -Name K -Namespace W
           $pm = [uint16]0; $nm = [uint16]0
           [W.K]::IsWow64Process2($p.Handle, [ref]$pm, [ref]$nm) | Out-Null
           $kind = if ($pm -eq 0x14c) { '32-bit Intel (emulated or on 64-bit Windows)' } elseif ($pm -eq 0) { 'native (' + $env:PROCESSOR_ARCHITECTURE + ')' } else { 'machine ' + $pm }
-          Write-Host "AppToMic.exe is running after 15 s as: $kind; window: '$($p.MainWindowTitle)'"
+          Write-Host "AudioNodes.exe is running after 15 s as: $kind; window: '$($p.MainWindowTitle)'"
           Stop-Process -Id $p.Id

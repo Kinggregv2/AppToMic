@@ -2,7 +2,7 @@
 //   devices (mic in, speakers / virtual mic out) : Audio Queues, which also convert to and from 48 kHz stereo
 //   one app's audio                              : a process tap (macOS 14.4+) in a private aggregate device
 //   the virtual microphone                       : BlackHole (existential.audio), the Mac counterpart of VB-CABLE:
-//                                                  App to Mic plays into it, other apps pick it as their microphone
+//                                                  Audio Nodes plays into it, other apps pick it as their microphone
 // Built instead of Platform/Audio.cs when the target is macOS (see AppToMic.csproj); same classes and methods.
 using System;
 using System.Collections.Generic;
@@ -229,7 +229,7 @@ namespace AppToMic
             try { return UidOf(CA.UInt(CA.SystemObject, flow == RENDER ? DefaultOut : DefaultIn)); } catch { return ""; }
         }
 
-        // virtual cables (BlackHole, Loopback, …): their microphone hears what App to Mic plays into them
+        // virtual cables (BlackHole, Loopback, …): their microphone hears what Audio Nodes plays into them
         public static bool IsOurs(string device)
         {
             return device != null && (device.IndexOf("BlackHole", StringComparison.OrdinalIgnoreCase) >= 0
@@ -259,7 +259,7 @@ namespace AppToMic
             return outs.FirstOrDefault(x => x.Id == CableSink) ?? outs.FirstOrDefault(x => IsOurs(x.Id) || IsOurs(x.Name));
         }
 
-        public const string CableHint = "No virtual microphone: install BlackHole (free, existential.audio, or: brew install blackhole-2ch), then restart App to Mic";
+        public const string CableHint = "No virtual microphone: install BlackHole (free, existential.audio, or: brew install blackhole-2ch), then restart Audio Nodes";
 
         public static string SourceOf(string sink) { return sink; }
         public static string LabelOf(string sink)
@@ -419,7 +419,7 @@ namespace AppToMic
                     if (CA.AudioQueueAllocateBuffer(q, (uint)(Engine.BLOCK * 8), out b) == 0) CA.AudioQueueEnqueueBuffer(q, b, 0, IntPtr.Zero);
                 }
                 st = CA.AudioQueueStart(q, IntPtr.Zero);
-                if (st != 0) throw new Exception(CA.Error("Starting the microphone", st) + " (is App to Mic allowed to use the microphone? System Settings → Privacy & Security → Microphone)");
+                if (st != 0) throw new Exception(CA.Error("Starting the microphone", st) + " (is Audio Nodes allowed to use the microphone? System Settings → Privacy & Security → Microphone)");
                 while (!stop) Thread.Sleep(50);
             }
             catch (Exception e) { if (!stop) Error = e.Message; }
@@ -487,7 +487,7 @@ namespace AppToMic
             try
             {
                 int st = CA.AudioHardwareCreateProcessTap(desc, out tap);
-                if (st != 0) return CA.Error("Capturing the app", st) + " (allow App to Mic under System Settings → Privacy & Security → Screen & System Audio Recording)";
+                if (st != 0) return CA.Error("Capturing the app", st) + " (allow Audio Nodes under System Settings → Privacy & Security → Screen & System Audio Recording)";
                 string tapUid = CA.Text(CA.Send(CA.Send(desc, CA.Sel("UUID")), CA.Sel("UUIDString")));
 
                 // the tap's format: the rate it delivers at
@@ -497,7 +497,7 @@ namespace AppToMic
 
                 // a private aggregate device made of the default output device plus the tap
                 string outUid = Audio.GetDefaultDeviceId(Audio.RENDER);
-                IntPtr sOut = CA.Str(outUid), sTap = CA.Str(tapUid), sName = CA.Str("App to Mic capture"), sUid = CA.Str("AppToMic-tap-" + Guid.NewGuid().ToString("N"));
+                IntPtr sOut = CA.Str(outUid), sTap = CA.Str(tapUid), sName = CA.Str("Audio Nodes capture"), sUid = CA.Str("AppToMic-tap-" + Guid.NewGuid().ToString("N"));
                 IntPtr sub = CA.Dict(CA.KV("uid", sOut)), subs = CA.CFList(sub);
                 IntPtr tapDict = CA.Dict(CA.KV("uid", sTap), CA.KV("drift", CA.True)), taps = CA.CFList(tapDict);
                 IntPtr d = CA.Dict(CA.KV("name", sName), CA.KV("uid", sUid), CA.KV("master", sOut), CA.KV("private", CA.True),

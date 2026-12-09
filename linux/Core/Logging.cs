@@ -207,7 +207,7 @@ namespace AppToMic
     class SaveNode : Node
     {
         public override bool BypassWhenOff { get { return false; } }
-        public static readonly string Folder = Path.Combine(AppPaths.Documents, "App to Mic logs");
+        public static readonly string Folder = Path.Combine(AppPaths.Documents, "Audio Nodes logs");
         readonly Param kind, on;
         WavWriter wav;
         string lastMeta;
@@ -339,7 +339,7 @@ namespace AppToMic
             try
             {
                 string comment;
-                lock (l) comment = "Recorded by App to Mic. Metadata: " + string.Join("; ", notes);
+                lock (l) comment = "Recorded by Audio Nodes. Metadata: " + string.Join("; ", notes);
                 var info = new MemoryStream();
                 Action<string, string> sub = (id, val) =>
                 {
@@ -351,7 +351,7 @@ namespace AppToMic
                 };
                 sub("ICRD", started.ToString("yyyy-MM-dd HH:mm:ss"));
                 sub("ICMT", comment);
-                sub("ISFT", "App to Mic");
+                sub("ISFT", "Audio Nodes");
                 var body = info.ToArray();
                 fs.Seek(0, SeekOrigin.End);
                 if ((dataBytes & 1) == 1) fs.WriteByte(0);

@@ -15,6 +15,7 @@ namespace AppToMic
     // out when it changes (and once at the start), so whatever is wired to it switches along.
     class LangDetectNode : Node
     {
+        public override string[] Needs { get { return new[] { "speech" }; } }
         const int FRAME = 320;   // 20 ms at 16 kHz
         readonly Param listen, sure, sens;
         readonly Biquad lp = new Biquad();
@@ -191,6 +192,7 @@ namespace AppToMic
     // because translating single words gives nonsense.
     class TranslateNode : Node
     {
+        public override string[] Needs { get { return new[] { "speech-extras" }; } }
         readonly Param to, from, mode, wait;
         readonly object bl = new object();
         readonly StringBuilder buf = new StringBuilder();

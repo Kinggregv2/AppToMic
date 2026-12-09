@@ -1,4 +1,4 @@
-# Installs AppToMic's offline speech engine into this folder (engine\python, engine\models).
+# Installs AudioNodes's offline speech engine into this folder (engine\python, engine\models).
 # Nothing is installed system-wide. Everything comes from the official sources:
 #   Python 3.13 embeddable (python.org), packages from PyPI, Whisper large-v3 (Systran on Hugging Face).
 #
@@ -11,7 +11,7 @@ $py = "$E\python\python.exe"
 $dl = "$E\downloads"
 New-Item -ItemType Directory -Force "$E\python", $dl, "$E\models" | Out-Null
 
-# Programs run here write their messages and progress to normal output, never to the error output: when App to Mic
+# Programs run here write their messages and progress to normal output, never to the error output: when Audio Nodes
 # runs this script and reads what it prints, Windows PowerShell would take anything on the error output as an error
 # and stop (see $ErrorActionPreference above). Each one's exit code is checked instead.
 function Get-File($url, $out) {
@@ -83,4 +83,4 @@ def han_to_zen(text, kana=True, digit=True, ascii=True):
 '@ | Set-Content "$E\python\Lib\site-packages\mojimoji.py" -Encoding utf8
 }
 
-Write-Host "Done. Start AppToMic and add Speech > Speech to text."
+Write-Host "Done. Start AudioNodes and add Speech > Speech to text."

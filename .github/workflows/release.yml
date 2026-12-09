@@ -1,4 +1,4 @@
-# Pushing a tag like v1.0.1 builds App to Mic for Windows, Arch, Debian, Fedora and macOS and publishes a release.
+# Pushing a tag like v1.0.1 builds Audio Nodes for Windows, Arch, Debian, Fedora and macOS and publishes a release.
 # Or, on GitHub: Actions → Release → "Run workflow", type the version (like 1.0.2) and run it: the tag is made for you.
 name: Release
 
@@ -55,13 +55,13 @@ jobs:
           ls linux/dist/*.pkg.tar.zst
 
       - name: The .deb installs on Debian
-        run: docker run --rm -v "$PWD/linux/dist:/dist:ro" debian:13 sh -c "apt-get update -qq && apt-get install -y --no-install-recommends /dist/*_amd64.deb && test -x /opt/apptomic/AppToMic"
+        run: docker run --rm -v "$PWD/linux/dist:/dist:ro" debian:13 sh -c "apt-get update -qq && apt-get install -y --no-install-recommends /dist/*_amd64.deb && test -x /opt/audionodes/AudioNodes"
 
       - name: The .rpm installs on Fedora
-        run: docker run --rm -v "$PWD/linux/dist:/dist:ro" fedora:latest sh -c "dnf install -y --setopt=install_weak_deps=False /dist/*.x86_64.rpm && test -x /opt/apptomic/AppToMic"
+        run: docker run --rm -v "$PWD/linux/dist:/dist:ro" fedora:latest sh -c "dnf install -y --setopt=install_weak_deps=False /dist/*.x86_64.rpm && test -x /opt/audionodes/AudioNodes"
 
       - name: The Arch package installs on Arch
-        run: docker run --rm -v "$PWD/linux/dist:/dist:ro" archlinux:latest sh -c "pacman -Syu --noconfirm >/dev/null && pacman -U --noconfirm /dist/*-x86_64.pkg.tar.zst && test -x /opt/apptomic/AppToMic"
+        run: docker run --rm -v "$PWD/linux/dist:/dist:ro" archlinux:latest sh -c "pacman -Syu --noconfirm >/dev/null && pacman -U --noconfirm /dist/*-x86_64.pkg.tar.zst && test -x /opt/audionodes/AudioNodes"
 
       # The release page lists files alphabetically: a number and the system in front of each name puts them in the
       # order most people need (Windows, Debian/Ubuntu, Fedora, Arch, macOS, other Linux, ARM). Installing works
@@ -72,10 +72,10 @@ jobs:
           sudo chown -R "$(id -u):$(id -g)" linux/dist
           cd linux/dist
           V="${TAG#v}"
-          mv "apptomic_${V}_amd64.deb"            "2-Debian-Ubuntu-apptomic_${V}_amd64.deb"
-          mv "apptomic-${V}-1.x86_64.rpm"         "3-Fedora-apptomic-${V}-1.x86_64.rpm"
-          mv "apptomic-${V}-1-x86_64.pkg.tar.zst" "4-Arch-apptomic-${V}-1-x86_64.pkg.tar.zst"
-          mv "AppToMic-${V}-linux-x64.tar.gz"     "7-Linux-other-AppToMic-${V}-linux-x64.tar.gz"
+          mv "audionodes_${V}_amd64.deb"            "2-Debian-Ubuntu-audionodes_${V}_amd64.deb"
+          mv "audionodes-${V}-1.x86_64.rpm"         "3-Fedora-audionodes-${V}-1.x86_64.rpm"
+          mv "audionodes-${V}-1-x86_64.pkg.tar.zst" "4-Arch-audionodes-${V}-1-x86_64.pkg.tar.zst"
+          mv "AudioNodes-${V}-linux-x64.tar.gz"     "7-Linux-other-AudioNodes-${V}-linux-x64.tar.gz"
           for f in *_arm64.deb *.aarch64.rpm *-aarch64.pkg.tar.zst *-linux-arm64.tar.gz; do mv "$f" "8-ARM64-$f"; done
           for f in *_armhf.deb *.armv7hl.rpm *-armv7h.pkg.tar.zst *-linux-arm.tar.gz; do mv "$f" "9-ARM32-$f"; done
           ls -1
@@ -87,18 +87,18 @@ jobs:
           V="${TAG#v}"
           DL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}"
           gh release create "$TAG" linux/dist/* --target "$GITHUB_SHA" \
-            --title "App to Mic $V" \
+            --title "Audio Nodes $V" \
             --notes "Pick the line for your computer; the file name downloads it.
 
           | System | Download | Install |
           | --- | --- | --- |
-          | **Windows 11** (also Windows 10, 8, 7, 32-bit and Windows on ARM) | [\`1-Windows-AppToMic-$V.zip\`]($DL/1-Windows-AppToMic-$V.zip) | unpack, run \`AppToMic.exe\` (App audio needs Windows 10 2004 or newer) |
-          | **Debian 13, Ubuntu 24.04** or newer, Linux Mint | [\`2-Debian-Ubuntu-apptomic_${V}_amd64.deb\`]($DL/2-Debian-Ubuntu-apptomic_${V}_amd64.deb) | \`sudo apt install ./2-Debian-Ubuntu-apptomic_${V}_amd64.deb\` |
-          | **Fedora** | [\`3-Fedora-apptomic-$V-1.x86_64.rpm\`]($DL/3-Fedora-apptomic-$V-1.x86_64.rpm) | \`sudo dnf install ./3-Fedora-apptomic-$V-1.x86_64.rpm\` |
-          | **Arch**, CachyOS | [\`4-Arch-apptomic-$V-1-x86_64.pkg.tar.zst\`]($DL/4-Arch-apptomic-$V-1-x86_64.pkg.tar.zst) | \`sudo pacman -U 4-Arch-apptomic-$V-1-x86_64.pkg.tar.zst\` |
-          | macOS 14 or newer, Apple Silicon (M1 …) | [\`5-macOS-AppleSilicon-AppToMic-$V.zip\`]($DL/5-macOS-AppleSilicon-AppToMic-$V.zip) | unzip, move \`App to Mic\` to Applications; the first time: System Settings → Privacy & Security → Open Anyway |
-          | macOS 14 or newer, Intel | [\`6-macOS-Intel-AppToMic-$V.zip\`]($DL/6-macOS-Intel-AppToMic-$V.zip) | the same |
-          | Other Linux | [\`7-Linux-other-AppToMic-$V-linux-x64.tar.gz\`]($DL/7-Linux-other-AppToMic-$V-linux-x64.tar.gz) | unpack, run \`AppToMic/AppToMic\` |
+          | **Windows 11** (also Windows 10, 8, 7, 32-bit and Windows on ARM) | [\`1-Windows-AudioNodes-$V.zip\`]($DL/1-Windows-AudioNodes-$V.zip) | unpack, run \`AudioNodes.exe\` (App audio needs Windows 10 2004 or newer) |
+          | **Debian 13, Ubuntu 24.04** or newer, Linux Mint | [\`2-Debian-Ubuntu-audionodes_${V}_amd64.deb\`]($DL/2-Debian-Ubuntu-audionodes_${V}_amd64.deb) | \`sudo apt install ./2-Debian-Ubuntu-audionodes_${V}_amd64.deb\` |
+          | **Fedora** | [\`3-Fedora-audionodes-$V-1.x86_64.rpm\`]($DL/3-Fedora-audionodes-$V-1.x86_64.rpm) | \`sudo dnf install ./3-Fedora-audionodes-$V-1.x86_64.rpm\` |
+          | **Arch**, CachyOS | [\`4-Arch-audionodes-$V-1-x86_64.pkg.tar.zst\`]($DL/4-Arch-audionodes-$V-1-x86_64.pkg.tar.zst) | \`sudo pacman -U 4-Arch-audionodes-$V-1-x86_64.pkg.tar.zst\` |
+          | macOS 14 or newer, Apple Silicon (M1 …) | [\`5-macOS-AppleSilicon-AudioNodes-$V.zip\`]($DL/5-macOS-AppleSilicon-AudioNodes-$V.zip) | unzip, move \`Audio Nodes\` to Applications; the first time: System Settings → Privacy & Security → Open Anyway |
+          | macOS 14 or newer, Intel | [\`6-macOS-Intel-AudioNodes-$V.zip\`]($DL/6-macOS-Intel-AudioNodes-$V.zip) | the same |
+          | Other Linux | [\`7-Linux-other-AudioNodes-$V-linux-x64.tar.gz\`]($DL/7-Linux-other-AudioNodes-$V-linux-x64.tar.gz) | unpack, run \`AudioNodes/AudioNodes\` |
           | Raspberry Pi and other ARM computers, 64-bit system (\`uname -m\`: aarch64) | the files starting with \`8-ARM64\`, below | as above, for your distribution |
           | Raspberry Pi, 32-bit system (\`uname -m\`: armv7l) | the files starting with \`9-ARM32\`, below | as above |
 
@@ -110,7 +110,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
 
-      - name: Build AppToMic.exe
+      - name: Build AudioNodes.exe
         shell: cmd
         run: build.cmd
 
@@ -119,15 +119,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if (-not (Test-Path AppToMic.exe)) { throw "AppToMic.exe was not built" }
+          if (-not (Test-Path AudioNodes.exe)) { throw "AudioNodes.exe was not built" }
           $v = $env:TAG -replace '^v', ''
-          New-Item -ItemType Directory zip\AppToMic\engine | Out-Null
-          Copy-Item AppToMic.exe, README.md, LICENSE zip\AppToMic\
-          Copy-Item engine\server.py, engine\languages.tsv, engine\setup.ps1 zip\AppToMic\engine\
-          New-Item -ItemType Directory zip\AppToMic\modules | Out-Null
-          Copy-Item modules\*.atm zip\AppToMic\modules\
-          Compress-Archive -Path zip\AppToMic -DestinationPath "1-Windows-AppToMic-$v.zip"
-          gh release upload $env:TAG "1-Windows-AppToMic-$v.zip"
+          New-Item -ItemType Directory zip\AudioNodes\engine | Out-Null
+          Copy-Item AudioNodes.exe, README.md, LICENSE zip\AudioNodes\
+          Copy-Item engine\server.py, engine\languages.tsv, engine\setup.ps1 zip\AudioNodes\engine\
+          New-Item -ItemType Directory zip\AudioNodes\modules | Out-Null
+          Copy-Item modules\*.atm zip\AudioNodes\modules\
+          Compress-Archive -Path zip\AudioNodes -DestinationPath "1-Windows-AudioNodes-$v.zip"
+          gh release upload $env:TAG "1-Windows-AudioNodes-$v.zip"
 
   macos:
     needs: linux
@@ -149,6 +149,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           V="${TAG#v}"
-          mv "linux/dist/AppToMic-${V}-macos-arm64.zip" "linux/dist/5-macOS-AppleSilicon-AppToMic-${V}.zip"
-          mv "linux/dist/AppToMic-${V}-macos-x64.zip"   "linux/dist/6-macOS-Intel-AppToMic-${V}.zip"
+          mv "linux/dist/AudioNodes-${V}-macos-arm64.zip" "linux/dist/5-macOS-AppleSilicon-AudioNodes-${V}.zip"
+          mv "linux/dist/AudioNodes-${V}-macos-x64.zip"   "linux/dist/6-macOS-Intel-AudioNodes-${V}.zip"
           gh release upload "$TAG" linux/dist/5-macOS-*.zip linux/dist/6-macOS-*.zip

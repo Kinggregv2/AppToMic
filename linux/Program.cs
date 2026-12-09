@@ -148,9 +148,9 @@ namespace AppToMic
             {
                 var vg = new Graph(); var tts = NodeTypes.Create("tts"); vg.Add(tts);
                 Say("  voices: " + tts.Params.First(p => p.Name == "Voice").Options().Count);
-                tts.Params.First(p => p.Name == "Text").Key = "Hello from App to Mic.";
+                tts.Params.First(p => p.Name == "Text").Key = "Hello from Audio Nodes.";
                 var ve = new Engine(); ve.Start(vg);
-                tts.OnText("Hello from App to Mic.", "", "");
+                tts.OnText("Hello from Audio Nodes.", "", "");
                 double vp = 0; var buf = new float[Engine.BLOCK * 2];
                 for (int k = 0; k < 300; k++) { Thread.Sleep(10); foreach (var x in tts.Out) vp = Math.Max(vp, Math.Abs(x)); }
                 Say("system voice: peak " + vp.ToString("F3") + (vp > 0.01 ? "  OK" : "  NOTHING") + (tts.Status != null ? "  [" + tts.Status + "]" : ""));

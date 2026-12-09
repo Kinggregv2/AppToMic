@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs AppToMic's offline speech engine into ~/.local/share/AppToMic/engine (its own Python environment
+# Installs AudioNodes's offline speech engine into ~/.local/share/AudioNodes/engine (its own Python environment
 # and models). Nothing is installed system-wide. Everything comes from the official sources:
 # packages from PyPI, Whisper large-v3 (Systran on Hugging Face).
 #
@@ -13,7 +13,7 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-E="${APPTOMIC_ENGINE:-${XDG_DATA_HOME:-$HOME/.local/share}/AppToMic/engine}"
+E="${APPTOMIC_ENGINE:-${XDG_DATA_HOME:-$HOME/.local/share}/AudioNodes/engine}"
 EXTRAS=0
 [ "${1:-}" = "--extras" ] && EXTRAS=1
 
@@ -75,4 +75,4 @@ def han_to_zen(text, kana=True, digit=True, ascii=True):
 EOF
 fi
 
-echo "Done. Start AppToMic and add Speech > Speech to text."
+echo "Done. Start AudioNodes and add Speech > Speech to text."

@@ -787,6 +787,7 @@ namespace AppToMic
     // file. The adverts YouTube shows in its own player are separate streams and aren't fetched.
     class YouTubeNode : MediaNode
     {
+        public override string[] Needs { get { return new[] { "yt-dlp" }; } }
         readonly Param link, quality;
         string title = "";
         public YouTubeNode()
@@ -806,8 +807,8 @@ namespace AppToMic
             string url = link.Key.Trim(), q = quality.Key;
             player.Close(); videoUrl = audioUrl = null;
             if (url.Length == 0) { Info = null; Error = null; return; }
-            string exe = Path.Combine(AppHome.Dir, "tools", "yt-dlp.exe");
-            if (!File.Exists(exe)) { Error = "yt-dlp is missing (tools\\yt-dlp.exe)"; return; }
+            string exe = Installer.Tool("yt-dlp.exe");
+            if (exe == null) { Error = "yt-dlp isn't there yet (it's downloaded by itself)"; return; }
             Error = null; Info = "Looking up the video…";
             ThreadPool.QueueUserWorkItem(_ =>
             {
@@ -1025,12 +1026,55 @@ namespace AppToMic
         protected override void Dispose(bool disposing) { if (disposing && bmp != null) bmp.Dispose(); base.Dispose(disposing); }
     }
 
+    // ================================================================== window output (share it as a window)
+    // The picture in a window of its own, under a name you choose, so a call or streaming app can share that
+    // window like any other app (pick it under "share a window"). It opens by itself while the layout runs.
+    class WindowOutNode : Node
+    {
+        readonly Param name;
+        volatile PreviewWindow win;
+
+        public WindowOutNode()
+        {
+            InKind = PortKind.Video; HasOutput = false;
+            name = Text("Window name", "Audio Nodes video");
+            name.OnChanged = () => { var w = win; if (w != null && !w.IsDisposed) w.Text = WinTitle; };
+            Button("Open the window", Open);
+        }
+
+        string WinTitle { get { string t = name.Key.Trim(); return t.Length > 0 ? t : "Audio Nodes video"; } }
+        public override bool BypassWhenOff { get { return false; } }
+        public override void Process(float[] input, float[] output) { Array.Clear(output, 0, output.Length); }
+
+        public override void Start()
+        {
+            var main = Application.OpenForms.Count > 0 ? Application.OpenForms[0] : null;
+            if (main != null) try { main.BeginInvoke((Action)Open); } catch { }
+        }
+
+        public override void OnFrame(VideoFrame f, string meta)
+        {
+            if (!Enabled) return;
+            var w = win;
+            if (w != null && !w.IsDisposed) { w.Show(f); Info = "Showing " + f.W + "×" + f.H + " in \"" + WinTitle + "\""; }
+            else Info = "The window is closed (\"Open the window\" brings it back)";
+        }
+
+        void Open()
+        {
+            var w = win;
+            if (w == null || w.IsDisposed) win = w = new PreviewWindow(WinTitle);
+            w.Show();
+        }
+    }
+
     // ================================================================== virtual camera (OBS)
     // Writes frames into the shared memory OBS Studio's "OBS Virtual Camera" reads ("OBSVirtualCamVideo"):
     // a header, then 3 rotating NV12 frames. OBS must be installed (its camera is registered then); OBS itself
     // doesn't need to run, but OBS's own virtual camera mustn't be on at the same time.
     class VirtualCamNode : Node
     {
+        public override string[] Needs { get { return new[] { "obs" }; } }
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern IntPtr CreateFileMapping(IntPtr file, IntPtr attrs, int protect, int high, int low, string name);
         [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] static extern IntPtr OpenFileMapping(int access, bool inherit, string name);
         [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr MapViewOfFile(IntPtr map, int access, int high, int low, IntPtr bytes);

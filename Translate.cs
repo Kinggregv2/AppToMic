@@ -15,6 +15,7 @@ namespace AppToMic
     // out when it changes (and once at the start), so whatever is wired to it switches along.
     class LangDetectNode : Node
     {
+        public override string[] Needs { get { return new[] { "speech" }; } }
         const int FRAME = 320;   // 20 ms at 16 kHz
         readonly Param listen, sure, sens;
         readonly Biquad lp = new Biquad();
@@ -42,7 +43,7 @@ namespace AppToMic
         public override void Start()
         {
             lp.Reset(); phase = 0; fpos = 0; voiced.Clear(); floorDb = -70; busy = false;
-            if (!SpeechEngine.Installed) { Error = "Speech engine isn't installed (click \"Speech engine\" at the top to install it)"; return; }
+            if (!SpeechEngine.Installed) { Error = SpeechEngine.SetupHint; return; }
             Error = null; Info = "Loading Whisper…"; started = false;
             SpeechEngine.Send(new Dictionary<string, object> { { "op", "preload" }, { "what", "stt" } }, r =>
             {
@@ -191,6 +192,7 @@ namespace AppToMic
     // because translating single words gives nonsense.
     class TranslateNode : Node
     {
+        public override string[] Needs { get { return new[] { "speech-extras" }; } }
         readonly Param to, from, mode, wait;
         readonly object bl = new object();
         readonly StringBuilder buf = new StringBuilder();
@@ -217,7 +219,7 @@ namespace AppToMic
 
         public override void Start()
         {
-            if (!SpeechEngine.Installed) { Error = "Speech engine isn't installed (click \"Speech engine\" at the top to install it)"; return; }
+            if (!SpeechEngine.Installed) { Error = SpeechEngine.SetupHint; return; }
             if (loaded) return;
             Error = null; Info = "Loading the translator (takes a moment)…";
             SpeechEngine.Send(new Dictionary<string, object> { { "op", "preload" }, { "what", "translate" } }, r =>

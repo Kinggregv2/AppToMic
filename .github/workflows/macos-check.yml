@@ -37,20 +37,20 @@ jobs:
 
       - name: The app is the right kind for this Mac, and signed
         run: |
-          cd linux/dist && ditto -x -k "AppToMic-0.0.1-macos-${{ matrix.arch }}.zip" app
-          file "app/App to Mic.app/Contents/MacOS/AppToMic"
-          codesign --verify --verbose=2 "app/App to Mic.app"
+          cd linux/dist && ditto -x -k "AudioNodes-0.0.1-macos-${{ matrix.arch }}.zip" app
+          file "app/Audio Nodes.app/Contents/MacOS/AudioNodes"
+          codesign --verify --verbose=2 "app/Audio Nodes.app"
 
       - name: Self-test (devices, virtual microphone, system voice, app capture)
         run: |
-          EXE="linux/dist/app/App to Mic.app/Contents/MacOS/AppToMic"
+          EXE="linux/dist/app/Audio Nodes.app/Contents/MacOS/AudioNodes"
           ( for i in $(seq 1 40); do afplay /System/Library/Sounds/Glass.aiff; done ) &
           sleep 1
           "$EXE" --selftest --voice --app afplay || echo "self-test exited with $?"
 
       - name: Screenshot of the window
         run: |
-          EXE="linux/dist/app/App to Mic.app/Contents/MacOS/AppToMic"
+          EXE="linux/dist/app/Audio Nodes.app/Contents/MacOS/AudioNodes"
           "$EXE" --screenshot "$PWD/shot-${{ matrix.arch }}.png" || echo "screenshot run exited with $?"
           ls -l shot-*.png || true
 

@@ -1,4 +1,4 @@
-// "Virtual cables" window: the virtual microphones App to Mic has made, and adding, renaming and deleting them.
+// "Virtual cables" window: the virtual microphones Audio Nodes has made, and adding, renaming and deleting them.
 // On Linux a cable is just two PipeWire devices (an output we play into and a microphone other apps record),
 // so there is nothing to install: they are created on the spot.
 using System;
@@ -36,7 +36,7 @@ namespace AppToMic
             };
             var bar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8), Spacing = 6 };
             if (OperatingSystem.IsMacOS())
-            {   // macOS: the cables are BlackHole's; App to Mic can't make, rename or delete audio devices
+            {   // macOS: the cables are BlackHole's; Audio Nodes can't make, rename or delete audio devices
                 var get = new Btn("Get BlackHole (existential.audio)");
                 get.Click += delegate { AppPaths.Open("https://existential.audio/blackhole/"); };
                 bar.Children.Add(get);
@@ -44,8 +44,8 @@ namespace AppToMic
             else bar.Children.Add(add);
             note.TextWrapping = TextWrapping.Wrap; note.Margin = new Thickness(12, 0, 12, 4);
             Say(OperatingSystem.IsMacOS()
-                ? "On macOS the virtual cables are BlackHole devices (free; or in Terminal: brew install blackhole-2ch, and blackhole-16ch for a second one). App to Mic plays into one; another app picks the same name as its microphone. Restart App to Mic after installing."
-                : "Each app you give its own microphone (App output) needs its own cable. Cables cost nothing here: they are PipeWire devices that exist while App to Mic has made them.", Skin.Dim);
+                ? "On macOS the virtual cables are BlackHole devices (free; or in Terminal: brew install blackhole-2ch, and blackhole-16ch for a second one). Audio Nodes plays into one; another app picks the same name as its microphone. Restart Audio Nodes after installing."
+                : "Each app you give its own microphone (App output) needs its own cable. Cables cost nothing here: they are PipeWire devices that exist while Audio Nodes has made them.", Skin.Dim);
 
             var root = new DockPanel();
             DockPanel.SetDock(bar, Dock.Bottom); DockPanel.SetDock(note, Dock.Bottom);
@@ -61,8 +61,8 @@ namespace AppToMic
         static string NextFreeName()
         {
             var taken = Audio.CableNames().Select(Audio.LabelOf).ToList();
-            int i = 2; while (taken.Any(t => string.Equals(t, "AppToMic-" + i, StringComparison.OrdinalIgnoreCase))) i++;
-            return "AppToMic-" + i;
+            int i = 2; while (taken.Any(t => string.Equals(t, "AudioNodes-" + i, StringComparison.OrdinalIgnoreCase))) i++;
+            return "AudioNodes-" + i;
         }
 
         // Asks until the name is usable; null if cancelled.
@@ -144,7 +144,7 @@ namespace AppToMic
             head.Margin = new Thickness(0, 0, 0, 6);
             list.Children.Add(head);
             if (cables.Count == 0)
-                list.Children.Add(Skin.Label("–  none found: install BlackHole (button below), then restart App to Mic", Skin.Dim));
+                list.Children.Add(Skin.Label("–  none found: install BlackHole (button below), then restart Audio Nodes", Skin.Dim));
             foreach (var c in cables)
             {
                 var text = Skin.Label("✓  " + c.Label + "    play into it, and apps pick \"" + c.Label + "\" as their microphone", Skin.Good);

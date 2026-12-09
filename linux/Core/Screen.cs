@@ -14,6 +14,7 @@ namespace AppToMic
 {
     class ScreenNode : Node
     {
+        public override string[] Needs { get { return new[] { "ffmpeg", "gstreamer" }; } }
         // APPTOMIC_SCREEN=x11 forces the X11 method (it sees only X11 apps when the desktop is Wayland)
         static bool UsePortal
         {
@@ -253,7 +254,7 @@ namespace AppToMic
         }
 
         // ---------------------------------------------------------------- macOS
-        // ffmpeg's AVFoundation input ("Capture screen N"). The first time, macOS asks to allow App to Mic under
+        // ffmpeg's AVFoundation input ("Capture screen N"). The first time, macOS asks to allow Audio Nodes under
         // System Settings → Privacy & Security → Screen & System Audio Recording.
         void RunMac()
         {
@@ -277,14 +278,14 @@ namespace AppToMic
                 string problem = Pump(fs, rate, true, out got);
                 if (stop) break;
                 if (problem == null) { failures = 0; continue; }
-                Error = fs.ToolMissing ? "ffmpeg isn't installed (brew install ffmpeg)" : problem + " (is App to Mic allowed to record the screen? System Settings → Privacy & Security)";
+                Error = fs.ToolMissing ? "ffmpeg isn't installed (brew install ffmpeg)" : problem + " (is Audio Nodes allowed to record the screen? System Settings → Privacy & Security)";
                 if (fs.ToolMissing) return;
                 Pause(++failures > 5 ? 5000 : 1000);
             }
         }
 
         // ---------------------------------------------------------------- Wayland
-        const string GstHint = "Screen capture on Wayland needs GStreamer with its PipeWire plugin (the README lists the packages)";
+        const string GstHint = "Screen capture on Wayland needs GStreamer with its PipeWire plugin (installed by itself; if that failed, the reason is shown here)";
 
         void RunPortal()
         {

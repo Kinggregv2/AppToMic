@@ -46,7 +46,7 @@ namespace AppToMic
             uint bytes = (uint)(Audio.RATE * latencyMs / 1000 * Audio.CHANNELS * 4);
             var attr = new BufferAttr { maxlength = DEFAULT, tlength = bytes, prebuf = DEFAULT, minreq = DEFAULT, fragsize = bytes };
             int err;
-            IntPtr s = pa_simple_new(null, "App to Mic", dir, string.IsNullOrEmpty(device) ? null : device, streamName, ref ss, IntPtr.Zero, ref attr, out err);
+            IntPtr s = pa_simple_new(null, "Audio Nodes", dir, string.IsNullOrEmpty(device) ? null : device, streamName, ref ss, IntPtr.Zero, ref attr, out err);
             if (s == IntPtr.Zero) throw new Exception("Couldn't open the audio device: " + Error(err));
             return s;
         }
@@ -104,7 +104,7 @@ namespace AppToMic
         }
 
         // The playback side of the virtual microphone (created on first use). What is played into it
-        // comes out of the "AppToMic-Microphone" that other apps can pick as their mic.
+        // comes out of the "AudioNodes-Microphone" that other apps can pick as their mic.
         // create false: only look (used when a node is merely made, so a deleted cable stays deleted until one plays into it)
         public static DeviceInfo FindCableInput(bool create = true)
         {
@@ -132,7 +132,7 @@ namespace AppToMic
         // what other apps pick as their microphone to hear this cable
         public static string VirtualMicName(string sink) { return LabelOf(sink) + "-Microphone"; }
         public static bool CanCaptureApps { get { return true; } }   // PipeWire always can
-        static string DefaultLabel(string sink) { return sink == CableSink ? "AppToMic" : "AppToMic-" + sink.Substring(CableSink.Length); }
+        static string DefaultLabel(string sink) { return sink == CableSink ? "AudioNodes" : "AudioNodes-" + sink.Substring(CableSink.Length); }
 
         static bool ValidSink(string n) { return n.StartsWith(CableSink, StringComparison.Ordinal) && n.All(ch => char.IsLetterOrDigit(ch)); }
 
@@ -321,7 +321,7 @@ namespace AppToMic
                         Binary = p.Str("application.process.binary") ?? "",
                         Name = p.Str("application.name") ?? ""
                     };
-                    if (r.Pid == self || r.Name == "App to Mic" || r.Binary == "pw-record" || r.Binary == "pw-cat") continue;
+                    if (r.Pid == self || r.Name == "Audio Nodes" || r.Binary == "pw-record" || r.Binary == "pw-cat") continue;
                     if (r.Binary.Length == 0) r.Binary = r.Name;
                     if (r.Binary.Length == 0) continue;
                     list.Add(r);
@@ -415,7 +415,7 @@ namespace AppToMic
                     var vol = s.Obj("volume");
                     if (vol.ValueKind == JsonValueKind.Object)
                         foreach (var ch in vol.EnumerateObject()) { a.Volume = ch.Value.Int("value"); break; }
-                    if (a.Pid == self || a.Name == "App to Mic") continue;   // our own outputs
+                    if (a.Pid == self || a.Name == "Audio Nodes") continue;   // our own outputs
                     if (a.Binary.Length == 0) a.Binary = a.Name;
                     if (a.Binary.Length == 0) continue;
                     list.Add(a);
@@ -508,7 +508,7 @@ namespace AppToMic
             {
                 var psi = new ProcessStartInfo("pw-record") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
                 foreach (var a in new[] { "--target", "0", "--rate", Audio.RATE.ToString(), "--channels", "2", "--format", "f32", "--raw",
-                    "--latency", "10ms", "-P", "{ node.name=" + node + " node.description=\"App to Mic capture\" media.name=\"App to Mic capture\" }", "-" })
+                    "--latency", "10ms", "-P", "{ node.name=" + node + " node.description=\"Audio Nodes capture\" media.name=\"Audio Nodes capture\" }", "-" })
                     psi.ArgumentList.Add(a);
                 child = Process.Start(psi);
                 child.ErrorDataReceived += (s, e) => { };

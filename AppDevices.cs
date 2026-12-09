@@ -125,7 +125,8 @@ namespace AppToMic
     // microphone back to normal; so does the next start after a crash.
     class AppOutputNode : Node
     {
-        static readonly string StateFile = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AppToMic", "app-mics.txt");
+        public override string[] Needs { get { return new[] { "vbcable" }; } }
+        static readonly string StateFile = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AudioNodes", "app-mics.txt");
         static readonly object fileLock = new object();
         static readonly List<AppOutputNode> live = new List<AppOutputNode>();
         readonly Param app, cable, vol;
@@ -165,12 +166,12 @@ namespace AppToMic
         }
 
         // virtual cables: each one has a playback end (we write into it) and a recording end (the app's mic)
-        // named false: the drivers' own names, without the names given in App to Mic
+        // named false: the drivers' own names, without the names given in Audio Nodes
         public static List<Option> CableList(bool named = true) { return PairCables(Audio.GetDevices(Audio.RENDER), Audio.GetDevices(Audio.CAPTURE), named); }
         static List<Option> Cables() { return PairCables(Audio.GetDevices(Audio.RENDER), Audio.GetDevices(Audio.CAPTURE)); }
 
-        // ---- names you give cables inside App to Mic ("CABLE-A" → "Discord"). The drivers keep their own names in Windows.
-        static readonly string NamesFile = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AppToMic", "cable-names.txt");
+        // ---- names you give cables inside Audio Nodes ("CABLE-A" → "Discord"). The drivers keep their own names in Windows.
+        static readonly string NamesFile = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AudioNodes", "cable-names.txt");
 
         public static Dictionary<string, string> CableNames()
         {

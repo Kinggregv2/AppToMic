@@ -17,7 +17,7 @@ namespace AppToMic
         static readonly object l = new object();
         static readonly Dictionary<string, int> holds = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
         static readonly Dictionary<string, float> original = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);
-        static readonly string StateFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AppToMic", "muted-apps.txt");
+        static readonly string StateFile = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AudioNodes", "muted-apps.txt");
         // Volumes still to be put back: the app wasn't running when its capture stopped (or after a crash), and Windows
         // remembers an app's volume, so it would come back nearly silent. Put back when it plays again.
         static readonly Dictionary<string, float> pending = new Dictionary<string, float>(StringComparer.OrdinalIgnoreCase);

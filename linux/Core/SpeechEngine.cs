@@ -1,6 +1,6 @@
 // Bridge to the offline speech engine (engine/server.py, run by the private Python in engine/venv).
-// One engine process is shared by every node. It's started on first use and stopped when App to Mic exits;
-// it also exits by itself if App to Mic dies, because its input pipe closes.
+// One engine process is shared by every node. It's started on first use and stopped when Audio Nodes exits;
+// it also exits by itself if Audio Nodes dies, because its input pipe closes.
 // Protocol: one JSON object per line each way; replies carry the request's id.
 using System;
 using System.Collections.Generic;
@@ -14,12 +14,12 @@ namespace AppToMic
 {
     static class SpeechEngine
     {
-        // Installed engine (Python environment, models): $APPTOMIC_ENGINE, else ~/.local/share/AppToMic/engine.
+        // Installed engine (Python environment, models): $APPTOMIC_ENGINE, else ~/.local/share/AudioNodes/engine.
         // engine/setup.sh (next to the program) puts it there.
         public static readonly string Dir = FindDir();
         // what ships with the program: server.py, languages.tsv, setup.sh
         public static readonly string Shipped = Path.Combine(AppPaths.Program, "engine");
-        public const string SetupHint = "Speech engine isn't installed (click \"Speech engine\" at the top to install it)";
+        public const string SetupHint = "Speech engine isn't installed yet (it installs by itself; \"Speech engine\" at the top shows how far it is)";
         static readonly object l = new object();
         static readonly Dictionary<long, Action<Dictionary<string, object>>> pending = new Dictionary<long, Action<Dictionary<string, object>>>();
         static Process proc;

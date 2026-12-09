@@ -4,10 +4,10 @@
 #   arm64  64-bit ARM: Raspberry Pi 4/5/400/500 with a 64-bit system, other ARM boards and laptops
 #   arm    32-bit ARM: Raspberry Pi with a 32-bit system (armv7)
 # For each one (shown for x64):
-#   apptomic_<version>_amd64.deb          Debian, Ubuntu, Mint, Raspberry Pi OS, …   (arm64 / armhf)
-#   apptomic-<version>-1.x86_64.rpm       Fedora                                     (aarch64 / armv7hl)
-#   apptomic-<version>-1-x86_64.pkg.tar.zst   Arch, CachyOS, Arch Linux ARM … (aarch64 / armv7h; only where makepkg exists)
-#   AppToMic-<version>-linux-x64.tar.gz   anything else: unpack and run AppToMic/AppToMic   (linux-arm64 / linux-arm)
+#   audionodes_<version>_amd64.deb          Debian, Ubuntu, Mint, Raspberry Pi OS, …   (arm64 / armhf)
+#   audionodes-<version>-1.x86_64.rpm       Fedora                                     (aarch64 / armv7hl)
+#   audionodes-<version>-1-x86_64.pkg.tar.zst   Arch, CachyOS, Arch Linux ARM … (aarch64 / armv7h; only where makepkg exists)
+#   AudioNodes-<version>-linux-x64.tar.gz   anything else: unpack and run AudioNodes/AudioNodes   (linux-arm64 / linux-arm)
 # (32-bit Intel PCs can't be built for: .NET has no 32-bit Intel version for Linux.)
 #   ARCHES="arm64" bash package.sh 1.2.3    only some of them
 # The packages carry their own .NET, so nothing .NET has to be installed where they run.
@@ -37,13 +37,13 @@ case "$RID_ARCH" in
     arm)   DEBARCH=armhf; RPMARCH=armv7hl; PACARCH=armv7h ;;
     *) echo "Unknown processor type: $RID_ARCH"; return 1 ;;
 esac
-local TARBALL="dist/AppToMic-${VERSION}-linux-${RID_ARCH}.tar.gz"
+local TARBALL="dist/AudioNodes-${VERSION}-linux-${RID_ARCH}.tar.gz"
 if [ "$ARCH_ONLY" = 1 ] && [ ! -f "$TARBALL" ]; then echo "No $TARBALL: skipping $RID_ARCH"; return 0; fi
 echo "=== $RID_ARCH"
 WORK="$(mktemp -d)"
 ROOT="$WORK/root"                      # what ends up on the target, as it will lie there
-APP="$ROOT/opt/apptomic"
-mkdir -p "$APP" "$ROOT/usr/bin" "$ROOT/usr/share/applications" "$ROOT/usr/share/doc/apptomic"
+APP="$ROOT/opt/audionodes"
+mkdir -p "$APP" "$ROOT/usr/bin" "$ROOT/usr/share/applications" "$ROOT/usr/share/doc/audionodes"
 
 if [ "$ARCH_ONLY" = 1 ]; then
     tar -xzf "$TARBALL" -C "$APP" --strip-components=1 --no-same-owner
@@ -52,30 +52,32 @@ else
     dotnet publish -c Release -r "linux-$RID_ARCH" --self-contained true -p:DebugType=none -o "$APP"
 fi
 
-printf '#!/bin/sh\nexec /opt/apptomic/AppToMic "$@"\n' > "$ROOT/usr/bin/apptomic"
-printf '#!/bin/sh\n# Installs the offline speech engine for the current user (see /usr/share/doc/apptomic/README.md).\nexec bash /opt/apptomic/engine/setup.sh "$@"\n' > "$ROOT/usr/bin/apptomic-speech-setup"
-cat > "$ROOT/usr/share/applications/apptomic.desktop" <<EOF
+printf '#!/bin/sh\nexec /opt/audionodes/AudioNodes "$@"\n' > "$ROOT/usr/bin/audionodes"
+printf '#!/bin/sh\n# Installs the offline speech engine for the current user (see /usr/share/doc/audionodes/README.md).\nexec bash /opt/audionodes/engine/setup.sh "$@"\n' > "$ROOT/usr/bin/audionodes-speech-setup"
+cat > "$ROOT/usr/share/applications/audionodes.desktop" <<EOF
 [Desktop Entry]
 Type=Application
-Name=App to Mic
+Name=Audio Nodes
 Comment=$SUMMARY
-Exec=apptomic
+Exec=audionodes
+Icon=audionodes
 Terminal=false
 Categories=AudioVideo;Audio;
 EOF
-cp README.md "$ROOT/usr/share/doc/apptomic/README.md"
-cp ../LICENSE "$ROOT/usr/share/doc/apptomic/LICENSE"
+for s in 16 24 32 48 64 128 256 512; do install -Dm644 "../icon/linux/$s.png" "$ROOT/usr/share/icons/hicolor/${s}x${s}/apps/audionodes.png"; done
+cp README.md "$ROOT/usr/share/doc/audionodes/README.md"
+cp ../LICENSE "$ROOT/usr/share/doc/audionodes/LICENSE"
 # file modes by hand: sources kept on a Windows drive arrive with everything executable
 find "$ROOT" -type d -exec chmod 755 {} +
 find "$ROOT" -type f -exec chmod 644 {} +
-chmod 755 "$APP/AppToMic" "$APP/engine/setup.sh" "$ROOT/usr/bin/apptomic" "$ROOT/usr/bin/apptomic-speech-setup"
+chmod 755 "$APP/AudioNodes" "$APP/engine/setup.sh" "$ROOT/usr/bin/audionodes" "$ROOT/usr/bin/audionodes-speech-setup"
 [ -f "$APP/createdump" ] && chmod 755 "$APP/createdump"
 
 if [ "$ARCH_ONLY" = 0 ]; then
 # ---------------------------------------------------------------- .deb
 DEB="$WORK/deb"; mkdir -p "$DEB/DEBIAN"; cp -a "$ROOT/." "$DEB/"
 cat > "$DEB/DEBIAN/control" <<EOF
-Package: apptomic
+Package: audionodes
 Version: $VERSION
 Architecture: $DEBARCH
 Maintainer: $MAINTAINER
@@ -83,6 +85,9 @@ Section: sound
 Priority: optional
 Installed-Size: $(du -sk "$ROOT" | cut -f1)
 Homepage: $HOMEPAGE
+Replaces: apptomic
+Conflicts: apptomic
+Provides: apptomic
 Depends: libc6, libgcc-s1, libstdc++6, libicu78 | libicu77 | libicu76 | libicu75 | libicu74 | libicu72 | libicu71 | libicu70, libfontconfig1, libfreetype6, libx11-6, libice6, libsm6, libxrandr2, libxi6, libxcursor1, libxext6, libpulse0, pulseaudio-utils, pipewire, pipewire-bin, pipewire-pulse, wireplumber, ffmpeg, espeak-ng
 Recommends: gstreamer1.0-tools, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-pipewire, xdg-desktop-portal, yt-dlp
 Suggests: wtype, ydotool, xdotool, x11-xserver-utils, wmctrl, v4l2loopback-dkms, python3-venv, curl
@@ -90,18 +95,21 @@ Description: $SUMMARY
  A node editor for sound: pick an app, your microphone, a file or the screen, process it,
  and send it into calls as if it were a microphone or a camera. Everything runs locally.
 EOF
-dpkg-deb --root-owner-group --build "$DEB" "dist/apptomic_${VERSION}_${DEBARCH}.deb" >/dev/null
+dpkg-deb --root-owner-group --build "$DEB" "dist/audionodes_${VERSION}_${DEBARCH}.deb" >/dev/null
 
 # ---------------------------------------------------------------- .rpm
 RPM="$WORK/rpm"; mkdir -p "$RPM/SPECS"
-cat > "$RPM/SPECS/apptomic.spec" <<EOF
-Name:           apptomic
+cat > "$RPM/SPECS/audionodes.spec" <<EOF
+Name:           audionodes
 Version:        $VERSION
 Release:        1
 Summary:        $SUMMARY
 License:        Unlicense
 URL:            $HOMEPAGE
 AutoReqProv:    no
+# the program used to be called App to Mic (package "apptomic"): this one takes its place
+Obsoletes:      apptomic < $VERSION
+Provides:       apptomic = $VERSION
 Requires:       glibc, libgcc, libstdc++, libicu, fontconfig, freetype, libX11, libICE, libSM, libXrandr, libXi, libXcursor, libXext
 Requires:       pulseaudio-libs, pulseaudio-utils, pipewire, pipewire-utils, pipewire-pulseaudio, wireplumber, /usr/bin/ffmpeg, espeak-ng
 Recommends:     gstreamer1, gstreamer1-plugins-base, gstreamer1-plugins-good, pipewire-gstreamer, xdg-desktop-portal, yt-dlp
@@ -123,21 +131,22 @@ cp -a "$ROOT/." %{buildroot}/
 
 %files
 %defattr(-,root,root,-)
-/opt/apptomic
-/usr/bin/apptomic
-/usr/bin/apptomic-speech-setup
-/usr/share/applications/apptomic.desktop
-/usr/share/doc/apptomic
+/opt/audionodes
+/usr/bin/audionodes
+/usr/bin/audionodes-speech-setup
+/usr/share/applications/audionodes.desktop
+/usr/share/icons/hicolor/*/apps/audionodes.png
+/usr/share/doc/audionodes
 EOF
 # format 4: readable by every rpm in use (a newer rpmbuild would otherwise write format 6)
 # (no BuildArch in the spec: with one, rpmbuild refuses to pack for another processor than its own; --target says it)
-rpmbuild -bb --quiet --target "$RPMARCH-linux" --define "_topdir $RPM" --define "_rpmdir $RPM/out" --define "_rpmformat 4" "$RPM/SPECS/apptomic.spec"
-cp "$RPM/out/$RPMARCH/apptomic-${VERSION}-1.$RPMARCH.rpm" dist/
+rpmbuild -bb --quiet --target "$RPMARCH-linux" --define "_topdir $RPM" --define "_rpmdir $RPM/out" --define "_rpmformat 4" "$RPM/SPECS/audionodes.spec"
+cp "$RPM/out/$RPMARCH/audionodes-${VERSION}-1.$RPMARCH.rpm" dist/
 
 # ---------------------------------------------------------------- .tar.gz
-TAR="$WORK/tar/AppToMic"; mkdir -p "$TAR"; cp -a "$APP/." "$TAR/"
+TAR="$WORK/tar/AudioNodes"; mkdir -p "$TAR"; cp -a "$APP/." "$TAR/"
 cp README.md ../LICENSE "$TAR/"
-tar -C "$WORK/tar" --owner=0 --group=0 -czf "$TARBALL" AppToMic
+tar -C "$WORK/tar" --owner=0 --group=0 -czf "$TARBALL" AudioNodes
 fi
 
 # ---------------------------------------------------------------- Arch package
@@ -148,13 +157,16 @@ elif [ "$(id -u)" = 0 ]; then
 else
     ARCHDIR="$WORK/arch"; mkdir -p "$ARCHDIR"
     cat > "$ARCHDIR/PKGBUILD" <<EOF
-pkgname=apptomic
+pkgname=audionodes
 pkgver=$VERSION
 pkgrel=1
 pkgdesc="$SUMMARY"
 arch=('$PACARCH')
 url="$HOMEPAGE"
 license=('Unlicense')
+replaces=('apptomic')
+conflicts=('apptomic')
+provides=('apptomic')
 depends=('glibc' 'gcc-libs' 'icu' 'fontconfig' 'freetype2' 'libx11' 'libice' 'libsm' 'libxrandr' 'libxi' 'libxcursor' 'libxext'
          'libpulse' 'pipewire' 'pipewire-pulse' 'wireplumber' 'ffmpeg' 'espeak-ng')
 optdepends=('gst-plugin-pipewire: screen capture on Wayland'
@@ -173,7 +185,7 @@ options=('!strip' '!debug')
 
 package() {
     cp -a "$ROOT/." "\$pkgdir/"
-    install -Dm644 "$PWD/../LICENSE" "\$pkgdir/usr/share/licenses/apptomic/LICENSE"
+    install -Dm644 "$PWD/../LICENSE" "\$pkgdir/usr/share/licenses/audionodes/LICENSE"
 }
 EOF
     HERE="$PWD"

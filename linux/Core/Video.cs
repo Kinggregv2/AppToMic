@@ -643,6 +643,7 @@ namespace AppToMic
     // ================================================================== video file
     class VideoFileNode : MediaNode
     {
+        public override string[] Needs { get { return new[] { "ffmpeg" }; } }
         readonly Param file;
         public VideoFileNode()
         {
@@ -675,6 +676,7 @@ namespace AppToMic
     // The adverts YouTube shows in its own player are separate streams and aren't fetched.
     class YouTubeNode : MediaNode
     {
+        public override string[] Needs { get { return new[] { "ffmpeg", "yt-dlp" }; } }
         readonly Param link, quality;
         string title = "";
         int lookup;
@@ -860,16 +862,55 @@ namespace AppToMic
         }
     }
 
+    // ================================================================== window output (share it as a window)
+    // The picture in a window of its own, under a name you choose, so a call or streaming app can share that
+    // window like any other app (pick it under "share a window"). It opens by itself while the layout runs.
+    class WindowOutNode : Node
+    {
+        readonly Param name;
+        volatile PreviewWindow win;
+
+        public WindowOutNode()
+        {
+            InKind = PortKind.Video; HasOutput = false;
+            name = Text("Window name", "Audio Nodes video");
+            name.OnChanged = () => { var w = win; if (w != null && !w.IsClosed) w.Title = WinTitle; };
+            Button("Open the window", Open);
+        }
+
+        string WinTitle { get { string t = name.Key.Trim(); return t.Length > 0 ? t : "Audio Nodes video"; } }
+        public override bool BypassWhenOff { get { return false; } }
+        public override void Process(float[] input, float[] output) { Array.Clear(output, 0, output.Length); }
+        public override void Start() { Ui.Post(Open); }
+
+        public override void OnFrame(VideoFrame f, string meta)
+        {
+            if (!Enabled) return;
+            var w = win;
+            if (w != null && !w.IsClosed) { w.ShowFrame(f); Info = "Showing " + f.W + "×" + f.H + " in \"" + WinTitle + "\""; }
+            else Info = "The window is closed (\"Open the window\" brings it back)";
+        }
+
+        void Open()
+        {
+            var w = win;
+            if (w == null || w.IsClosed) win = w = new PreviewWindow(WinTitle);
+            w.Show();
+        }
+    }
+
     // ================================================================== virtual camera (v4l2loopback)
     // Linux has no built-in virtual webcam; the v4l2loopback kernel module adds one (/dev/videoN). ffmpeg writes
     // our pictures into it, and other apps (browsers, Discord, OBS, …) then list it as a camera.
     //   package: v4l2loopback-dkms (Arch, Debian), akmod-v4l2loopback (Fedora, from RPM Fusion)
-    //   sudo modprobe v4l2loopback exclusive_caps=1 card_label="AppToMic Camera"
+    //   Audio Nodes installs and loads it itself (Platform/Installer.cs), under the name set on the node
     class VirtualCamNode : Node
     {
-        public const string SetupHint = "No virtual camera yet: install v4l2loopback, then run  sudo modprobe v4l2loopback exclusive_caps=1 card_label=\"AppToMic Camera\"";
+        public override string[] Needs { get { return new[] { "ffmpeg", "v4l2loopback" }; } }
+        public const string SetupHint = "No virtual camera yet (it's installed automatically; if that failed, see the message above)";
+        public static volatile string WantedName = "Audio Nodes Camera";
 
-        readonly Param res, fps, mirror, upside;
+        readonly Param res, fps, mirror, upside, camName;
         volatile VideoFrame latest;
         int cx, cy; double rate;
         Thread thread; volatile bool stop;
@@ -883,9 +924,27 @@ namespace AppToMic
             fps = F("Frames per second", 5, 60, 30, "fps");
             mirror = Toggle("Mirror (flip left/right)", false);
             upside = Toggle("Upside down (flip top/bottom)", false);
+            camName = Text("Camera name", "Audio Nodes Camera");
+            camName.OnChanged = Rename;
         }
 
         public override bool BypassWhenOff { get { return false; } }
+
+        public override void Loaded() { if (camName.Key.Trim().Length > 0) WantedName = camName.Key.Trim(); }
+
+        // the name other apps list the camera under: the module is loaded again with it (asks for the password)
+        void Rename()
+        {
+            string name = camName.Key.Trim();
+            if (name.Length == 0) name = "Audio Nodes Camera";
+            WantedName = name;
+            if (OperatingSystem.IsMacOS()) return;
+            var dev = Devices().FirstOrDefault();
+            if (dev.Key != null && dev.Value == name) return;
+            bool was = Engine.Running;
+            Stop();
+            Installer.RenameCamera(name, () => { if (was && Engine.Running) Start(); });
+        }
 
         // loopback devices: /sys/devices/virtual/video4linux/videoN (name = the card label). Ours first.
         public static List<KeyValuePair<string, string>> Devices()
@@ -901,7 +960,8 @@ namespace AppToMic
                 }
             }
             catch { }
-            return list.OrderBy(x => x.Value.IndexOf("AppToMic", StringComparison.OrdinalIgnoreCase) >= 0 ? 0 : 1).ThenBy(x => x.Key).ToList();
+            string want = WantedName;
+            return list.OrderBy(x => x.Value == want ? 0 : x.Value.IndexOf("AppToMic", StringComparison.OrdinalIgnoreCase) >= 0 || x.Value.IndexOf("Audio Nodes", StringComparison.OrdinalIgnoreCase) >= 0 ? 1 : 2).ThenBy(x => x.Key).ToList();
         }
 
         public override void OnFrame(VideoFrame f, string meta) { latest = f; }
@@ -911,7 +971,7 @@ namespace AppToMic
         {
             Stop();
             if (OperatingSystem.IsMacOS())
-            {   // a Mac camera other apps can pick needs a system extension of its own (like OBS's); none comes with App to Mic
+            {   // a Mac camera other apps can pick needs a system extension of its own (like OBS's); none comes with Audio Nodes
                 Error = "No virtual camera on macOS: show the picture with a Preview window and share that window, or capture it in OBS";
                 return;
             }

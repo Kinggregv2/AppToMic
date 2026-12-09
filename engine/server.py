@@ -1,4 +1,4 @@
-# App to Mic speech engine. Runs fully offline next to App to Mic and talks to it over stdin/stdout,
+# Audio Nodes speech engine. Runs fully offline next to Audio Nodes and talks to it over stdin/stdout,
 # one JSON object per line.
 #
 #   speech to text + language detection : Whisper large-v3 (faster-whisper / CTranslate2), on the GPU when possible

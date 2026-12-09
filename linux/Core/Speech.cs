@@ -52,7 +52,7 @@ namespace AppToMic
         static float[] SayMac(string text, string voice, int wpm, out string err)
         {
             err = null;
-            string file = Path.Combine(Path.GetTempPath(), "apptomic-say-" + Guid.NewGuid().ToString("N") + ".wav");
+            string file = Path.Combine(Path.GetTempPath(), "audionodes-say-" + Guid.NewGuid().ToString("N") + ".wav");
             try
             {
                 var psi = new ProcessStartInfo("say") { RedirectStandardInput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
@@ -286,6 +286,7 @@ namespace AppToMic
     // settled and sent out straight away; the rest follows, with a full-quality pass, when they pause.
     class SttNode : Node
     {
+        public override string[] Needs { get { return new[] { "speech" }; } }
         const int FRAME = 320;                       // 20 ms at 16 kHz
         const int PREROLL = 15;                      // keep 300 ms before speech starts
         const int MAXFRAMES = 15 * 50;               // end a sentence after 15 s even without a pause
@@ -526,7 +527,7 @@ namespace AppToMic
     }
     // ================================================================== text output
     // Writes every text message to a .txt log: one line each with time, metadata and the text.
-    // A new file per day in Documents/App to Mic logs.
+    // A new file per day in Documents/Audio Nodes logs.
     class TextOutNode : Node
     {
         readonly Param typeIt;
@@ -580,7 +581,7 @@ namespace AppToMic
         static bool TypeText(string s)
         {
             if (OperatingSystem.IsMacOS())
-            {   // System Events types into the app in front (macOS asks to allow App to Mic under Accessibility)
+            {   // System Events types into the app in front (macOS asks to allow Audio Nodes under Accessibility)
                 int code;
                 Sh.Run(out code, "osascript", "-e", "on run argv", "-e", "tell application \"System Events\" to keystroke (item 1 of argv)", "-e", "end run", s);
                 return code == 0;
