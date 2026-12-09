@@ -573,6 +573,8 @@ namespace AppToMic
         protected override void OnKeyDown(KeyEventArgs e)
         {
             if (e.KeyCode == Keys.Delete && selection.Count > 0) { foreach (var n in selection.ToList()) Graph.Remove(n); selection.Clear(); Fire(); }
+            else if (e.Control && e.KeyCode == Keys.Z && lastTidy != null) UndoTidy();
+            else if (e.Control && e.KeyCode == Keys.L) TidyUp();
             else if (e.Control && e.KeyCode == Keys.A) { foreach (var n in Snapshot()) selection.Add(n); Invalidate(); }
             else if (e.Shift && e.KeyCode == Keys.A)
             {   // Shift+A: add menu at the mouse, like Blender
@@ -630,6 +632,9 @@ namespace AppToMic
                     c.Category = n.Category;
                     c.X = n.X + 30; c.Y = n.Y + 30; Graph.Add(c); selection.Clear(); selection.Add(c); Fire();
                 });
+                menu.Items.Add(new ToolStripSeparator());
+                menu.Items.Add(selection.Count > 1 ? "Tidy " + selection.Count + " nodes (Ctrl+L)" : "Tidy layout (Ctrl+L)", null, delegate { TidyUp(); });
+                if (lastTidy != null) menu.Items.Add("Undo tidy (Ctrl+Z)", null, delegate { UndoTidy(); });
                 menu.Items.Add(new ToolStripSeparator());
                 if (selection.Count > 1)
                     menu.Items.Add("Delete " + selection.Count + " nodes", null, delegate { foreach (var x in selection.ToList()) Graph.Remove(x); selection.Clear(); Fire(); });
@@ -743,6 +748,25 @@ namespace AppToMic
 
         // Adds another layout's nodes and wires below the ones already here (the examples), selects them and
         // scrolls to them. The nodes start at once if the engine is running.
+        // Tidy: the selected nodes if more than one is selected, otherwise all of them
+        Dictionary<Node, float[]> lastTidy;
+        public void TidyUp()
+        {
+            if (Graph == null) return;
+            var which = selection.Count > 1 ? selection.ToList() : Snapshot();
+            if (which.Count == 0) return;
+            lastTidy = Tidy.Arrange(Graph, which, NodeW, n => (float)HeightOf(n));
+            if (selection.Count <= 1) pan = new PointF(40 - which.Min(n => n.X), 40 - which.Min(n => n.Y));
+            Fire(); Invalidate();
+        }
+        public void UndoTidy()
+        {
+            if (lastTidy == null) return;
+            foreach (var kv in lastTidy) { kv.Key.X = kv.Value[0]; kv.Key.Y = kv.Value[1]; }
+            lastTidy = null;
+            Fire(); Invalidate();
+        }
+
         public void AddLayout(Graph other)
         {
             List<Node> mine = Snapshot(), theirs;

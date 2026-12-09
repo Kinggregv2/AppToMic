@@ -23,7 +23,7 @@ namespace AppToMic
         readonly Engine engine = new Engine();
         Graph graph;
         readonly NodeEditor editor = new NodeEditor();
-        readonly Button installBtn = new Button(), tabNodes = new Button(), tabControls = new Button(), cablesBtn = new Button(), speechBtn = new Button(), modulesBtn = new Button(), importBtn = new Button(), exportBtn = new Button();
+        readonly Button installBtn = new Button(), tabNodes = new Button(), tabControls = new Button(), cablesBtn = new Button(), speechBtn = new Button(), modulesBtn = new Button(), tidyBtn = new Button(), importBtn = new Button(), exportBtn = new Button();
         readonly FlowLayoutPanel controlsPage = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(16), Visible = false };
         readonly Label noControls = new Label { AutoSize = true, Margin = new Padding(4) };
         readonly System.Windows.Forms.Timer controlsTick = new System.Windows.Forms.Timer { Interval = 250 };
@@ -54,15 +54,16 @@ namespace AppToMic
             status.AutoSize = true; status.Margin = new Padding(10, 9, 3, 3);
             cablesBtn.Text = "Virtual cables"; cablesBtn.AutoSize = true; cablesBtn.MinimumSize = new Size(0, 30); cablesBtn.Margin = new Padding(16, 3, 3, 3);
             cablesBtn.Click += delegate { using (var w = new CablesWindow(InstallCable)) w.ShowDialog(this); };
-            importBtn.Text = "Import…"; exportBtn.Text = "Export…"; modulesBtn.Text = "Premade modules…";
+            importBtn.Text = "Import…"; exportBtn.Text = "Export…"; modulesBtn.Text = "Premade modules…"; tidyBtn.Text = "Tidy layout";
             speechBtn.Text = "Speech engine"; speechBtn.AutoSize = true; speechBtn.MinimumSize = new Size(0, 30);
             speechBtn.Click += delegate { using (var w = new SpeechSetupWindow()) w.ShowDialog(this); };
-            foreach (var b in new[] { modulesBtn, importBtn, exportBtn }) { b.AutoSize = true; b.MinimumSize = new Size(0, 30); }
+            foreach (var b in new[] { modulesBtn, tidyBtn, importBtn, exportBtn }) { b.AutoSize = true; b.MinimumSize = new Size(0, 30); }
             modulesBtn.Click += delegate { ShowModules(); };
+            tidyBtn.Click += delegate { ShowPage(false); editor.TidyUp(); };
             importBtn.Margin = new Padding(16, 3, 3, 3);
             importBtn.Click += delegate { ImportLayout(); };
             exportBtn.Click += delegate { ExportLayout(); };
-            bar.Controls.Add(cablesBtn); bar.Controls.Add(speechBtn); bar.Controls.Add(modulesBtn); bar.Controls.Add(importBtn); bar.Controls.Add(exportBtn); bar.Controls.Add(installBtn); bar.Controls.Add(status);
+            bar.Controls.Add(cablesBtn); bar.Controls.Add(speechBtn); bar.Controls.Add(modulesBtn); bar.Controls.Add(tidyBtn); bar.Controls.Add(importBtn); bar.Controls.Add(exportBtn); bar.Controls.Add(installBtn); bar.Controls.Add(status);
 
             help = new Label
             {
