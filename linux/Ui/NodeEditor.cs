@@ -496,7 +496,7 @@ namespace AppToMic
             {
                 if (!ParamRect(n, i).Contains(p)) continue;
                 var prm = n.Params[i];
-                if (prm.Kind == ParamKind.Float) { drag = DragKind.Param; dragParam = prm; dragStart = screen; dragNorm = prm.Norm; Cursor = SizeWE; }
+                if (prm.Kind == ParamKind.Float) { drag = DragKind.Param; dragParam = prm; dragNode2 = n; dragStart = screen; dragNorm = prm.Norm; Cursor = SizeWE; }
                 else if (prm.Kind == ParamKind.Toggle) { prm.On = !prm.On; if (prm.OnChanged != null) prm.OnChanged(); Fire(); }
                 else if (prm.Kind == ParamKind.Button) { e.Pointer.Capture(null); if (prm.OnChanged != null) prm.OnChanged(); }
                 else if (prm.Kind == ParamKind.Text) { e.Pointer.Capture(null); EditText(n, prm); }
@@ -557,10 +557,32 @@ namespace AppToMic
                 var box = BoxRect(boxStart, p);
                 foreach (var n in Snapshot()) if (box.Intersects(RectOf(n))) selection.Add(n);
             }
+            if (drag == DragKind.Param && dragParam != null && Math.Abs(e.GetPosition(this).X - dragStart.X) < 3 && dragNode2 != null)
+            {   // a click on a number without dragging: type it in (after the double-click time, so double-click still resets)
+                var prm = dragParam; var node = dragNode2;
+                typeSoon.Stop();
+                typeSoon.Tick -= typeTick;
+                typeTick = delegate { typeSoon.Stop(); TypeValue(node, prm); };
+                typeSoon.Tick += typeTick;
+                typeSoon.Start();
+            }
             if (drag == DragKind.Node || drag == DragKind.Param) Fire();
-            drag = DragKind.None; dragNode = null; dragParam = null;
+            drag = DragKind.None; dragNode = null; dragParam = null; dragNode2 = null;
             Cursor = Cursor.Default;
             InvalidateVisual();
+        }
+
+        readonly Avalonia.Threading.DispatcherTimer typeSoon = new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
+        EventHandler typeTick;
+        Node dragNode2;   // the node whose number is being dragged
+
+        async void TypeValue(Node n, Param prm)
+        {
+            var text = await Ui.Prompt(Ui.OwnerOf(this), n.Title + ": " + prm.Name + (prm.Unit.Length > 0 ? " (" + prm.Unit + ")" : ""), prm.TypedText, "OK", false, true);
+            if (text == null) return;
+            if (!prm.SetTyped(text)) return;
+            if (prm.OnChanged != null) prm.OnChanged();
+            Fire(); InvalidateVisual();
         }
 
         // wire dropped on a node's body: use the first free input that fits, else the first that fits
@@ -575,6 +597,7 @@ namespace AppToMic
 
         void DoubleClick(Point p)
         {
+            typeSoon.Stop();   // a double-click resets the number instead of opening the typing box
             var n = NodeAt(p);
             if (n == null) return;
             for (int i = 0; i < n.Params.Count; i++)
