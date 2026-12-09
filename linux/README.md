@@ -9,34 +9,35 @@ apart from `engine/server.py` and `engine/languages.tsv`, so keep the whole `App
 
 ## Install
 
-Packages are on the [releases page](https://github.com/Kinggregv2/AppToMic/releases). They carry their own .NET
+Packages are on the [releases page](https://github.com/Kinggregv2/AppToMic/releases), numbered in the order most people
+need them (1 Windows, 2 Debian/Ubuntu, 3 Fedora, 4 Arch, 5–6 macOS, 7 other Linux, 8–9 ARM). They carry their own .NET
 and pull in what the program needs.
 
 **Arch, CachyOS** (and what is built on them)
 
 ```sh
-sudo pacman -U apptomic-*-x86_64.pkg.tar.zst
+sudo pacman -U ./4-Arch-apptomic-*-x86_64.pkg.tar.zst
 ```
 
 **Debian 13, Ubuntu 24.04 or newer** (and what is built on them)
 
 ```sh
-sudo apt install ./apptomic_*_amd64.deb
+sudo apt install ./2-Debian-Ubuntu-apptomic_*_amd64.deb
 ```
 
 **Fedora**
 
 ```sh
-sudo dnf install ./apptomic-*.x86_64.rpm
+sudo dnf install ./3-Fedora-apptomic-*.x86_64.rpm
 ```
 
 Fedora's own ffmpeg (`ffmpeg-free`) leaves out some formats; the full one is in RPM Fusion.
 
-**Anything else:** unpack `AppToMic-*-linux-x64.tar.gz` and run `AppToMic/AppToMic`.
+**Anything else:** unpack `7-Linux-other-AppToMic-*-linux-x64.tar.gz` and run `AppToMic/AppToMic`.
 
 ### Raspberry Pi and other ARM computers
 
-Every package also comes for ARM. Pick the one for your system's processor type (`uname -m` prints it):
+Every package also comes for ARM: the files starting with `8-ARM64` (64-bit) and `9-ARM32` (32-bit). Pick the one for your system's processor type (`uname -m` prints it):
 
 | `uname -m` | Computers | Packages |
 | --- | --- | --- |
@@ -50,7 +51,7 @@ Raspberry Pi OS uses PipeWire since 2023 ("Bookworm"). 4 GB of memory is enough;
 
 There is no Elbrus (e2k) build: .NET, which App to Mic is written in, doesn't exist for Elbrus. Elbrus systems (Elbrus OS,
 Astra Linux, ALT Linux for e2k) can run 64-bit Intel/AMD Linux programs through the binary translator that comes with
-them, so the way to run App to Mic there is the x64 download, `AppToMic-*-linux-x64.tar.gz`, in that x86-64 environment.
+them, so the way to run App to Mic there is the x64 download, `7-Linux-other-AppToMic-*-linux-x64.tar.gz`, in that x86-64 environment.
 It also needs the x86-64 versions of PipeWire's client library (`libpulse`), fontconfig, FreeType, X11 and ICU there,
 and ffmpeg for video. This is untested: if you have an Elbrus computer, please tell how it goes.
 
