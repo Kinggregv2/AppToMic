@@ -63,6 +63,21 @@ jobs:
       - name: The Arch package installs on Arch
         run: docker run --rm -v "$PWD/linux/dist:/dist:ro" archlinux:latest sh -c "pacman -Syu --noconfirm >/dev/null && pacman -U --noconfirm /dist/*-x86_64.pkg.tar.zst && test -x /opt/apptomic/AppToMic"
 
+      # The release page lists files alphabetically: a number and the system in front of each name puts them in the
+      # order most people need (Windows, Debian/Ubuntu, Fedora, Arch, macOS, other Linux, ARM). Installing works
+      # the same: apt, dnf and pacman don't look at the file name.
+      - name: Name the files so the release lists them in order
+        run: |
+          cd linux/dist
+          V="${TAG#v}"
+          mv "apptomic_${V}_amd64.deb"            "2-Debian-Ubuntu-apptomic_${V}_amd64.deb"
+          mv "apptomic-${V}-1.x86_64.rpm"         "3-Fedora-apptomic-${V}-1.x86_64.rpm"
+          mv "apptomic-${V}-1-x86_64.pkg.tar.zst" "4-Arch-apptomic-${V}-1-x86_64.pkg.tar.zst"
+          mv "AppToMic-${V}-linux-x64.tar.gz"     "7-Linux-other-AppToMic-${V}-linux-x64.tar.gz"
+          for f in *_arm64.deb *.aarch64.rpm *-aarch64.pkg.tar.zst *-linux-arm64.tar.gz; do mv "$f" "8-ARM64-$f"; done
+          for f in *_armhf.deb *.armv7hl.rpm *-armv7h.pkg.tar.zst *-linux-arm.tar.gz; do mv "$f" "9-ARM32-$f"; done
+          ls -1
+
       - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -75,15 +90,15 @@ jobs:
 
           | System | Download | Install |
           | --- | --- | --- |
-          | **Windows 11** (also Windows 10, 8, 7, 32-bit and Windows on ARM) | [\`AppToMic-$V-windows.zip\`]($DL/AppToMic-$V-windows.zip) | unpack, run \`AppToMic.exe\` (App audio needs Windows 10 2004 or newer) |
-          | **Debian 13, Ubuntu 24.04** or newer, Linux Mint | [\`apptomic_${V}_amd64.deb\`]($DL/apptomic_${V}_amd64.deb) | \`sudo apt install ./apptomic_${V}_amd64.deb\` |
-          | **Fedora** | [\`apptomic-$V-1.x86_64.rpm\`]($DL/apptomic-$V-1.x86_64.rpm) | \`sudo dnf install ./apptomic-$V-1.x86_64.rpm\` |
-          | **Arch**, CachyOS | [\`apptomic-$V-1-x86_64.pkg.tar.zst\`]($DL/apptomic-$V-1-x86_64.pkg.tar.zst) | \`sudo pacman -U apptomic-$V-1-x86_64.pkg.tar.zst\` |
-          | macOS 14 or newer, Apple Silicon (M1 …) | [\`AppToMic-$V-macos-arm64.zip\`]($DL/AppToMic-$V-macos-arm64.zip) | unzip, move \`App to Mic\` to Applications; the first time: System Settings → Privacy & Security → Open Anyway |
-          | macOS 14 or newer, Intel | [\`AppToMic-$V-macos-x64.zip\`]($DL/AppToMic-$V-macos-x64.zip) | the same |
-          | Other Linux | [\`AppToMic-$V-linux-x64.tar.gz\`]($DL/AppToMic-$V-linux-x64.tar.gz) | unpack, run \`AppToMic/AppToMic\` |
-          | Raspberry Pi and other ARM computers, 64-bit system (\`uname -m\`: aarch64) | the files with \`arm64\` / \`aarch64\` in their names, below | as above, for your distribution |
-          | Raspberry Pi, 32-bit system (\`uname -m\`: armv7l) | the files with \`armhf\` / \`armv7\` / \`linux-arm\` in their names, below | as above |
+          | **Windows 11** (also Windows 10, 8, 7, 32-bit and Windows on ARM) | [\`1-Windows-AppToMic-$V.zip\`]($DL/1-Windows-AppToMic-$V.zip) | unpack, run \`AppToMic.exe\` (App audio needs Windows 10 2004 or newer) |
+          | **Debian 13, Ubuntu 24.04** or newer, Linux Mint | [\`2-Debian-Ubuntu-apptomic_${V}_amd64.deb\`]($DL/2-Debian-Ubuntu-apptomic_${V}_amd64.deb) | \`sudo apt install ./2-Debian-Ubuntu-apptomic_${V}_amd64.deb\` |
+          | **Fedora** | [\`3-Fedora-apptomic-$V-1.x86_64.rpm\`]($DL/3-Fedora-apptomic-$V-1.x86_64.rpm) | \`sudo dnf install ./3-Fedora-apptomic-$V-1.x86_64.rpm\` |
+          | **Arch**, CachyOS | [\`4-Arch-apptomic-$V-1-x86_64.pkg.tar.zst\`]($DL/4-Arch-apptomic-$V-1-x86_64.pkg.tar.zst) | \`sudo pacman -U 4-Arch-apptomic-$V-1-x86_64.pkg.tar.zst\` |
+          | macOS 14 or newer, Apple Silicon (M1 …) | [\`5-macOS-AppleSilicon-AppToMic-$V.zip\`]($DL/5-macOS-AppleSilicon-AppToMic-$V.zip) | unzip, move \`App to Mic\` to Applications; the first time: System Settings → Privacy & Security → Open Anyway |
+          | macOS 14 or newer, Intel | [\`6-macOS-Intel-AppToMic-$V.zip\`]($DL/6-macOS-Intel-AppToMic-$V.zip) | the same |
+          | Other Linux | [\`7-Linux-other-AppToMic-$V-linux-x64.tar.gz\`]($DL/7-Linux-other-AppToMic-$V-linux-x64.tar.gz) | unpack, run \`AppToMic/AppToMic\` |
+          | Raspberry Pi and other ARM computers, 64-bit system (\`uname -m\`: aarch64) | the files starting with \`8-ARM64\`, below | as above, for your distribution |
+          | Raspberry Pi, 32-bit system (\`uname -m\`: armv7l) | the files starting with \`9-ARM32\`, below | as above |
 
           More: [Windows](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/README.md), [Linux and macOS](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/linux/README.md)"
 
@@ -109,8 +124,8 @@ jobs:
           Copy-Item engine\server.py, engine\languages.tsv, engine\setup.ps1 zip\AppToMic\engine\
           New-Item -ItemType Directory zip\AppToMic\modules | Out-Null
           Copy-Item modules\*.atm zip\AppToMic\modules\
-          Compress-Archive -Path zip\AppToMic -DestinationPath "AppToMic-$v-windows.zip"
-          gh release upload $env:TAG "AppToMic-$v-windows.zip"
+          Compress-Archive -Path zip\AppToMic -DestinationPath "1-Windows-AppToMic-$v.zip"
+          gh release upload $env:TAG "1-Windows-AppToMic-$v.zip"
 
   macos:
     needs: linux
@@ -130,4 +145,8 @@ jobs:
       - name: Add them to the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" linux/dist/AppToMic-*-macos-*.zip
+        run: |
+          V="${TAG#v}"
+          mv "linux/dist/AppToMic-${V}-macos-arm64.zip" "linux/dist/5-macOS-AppleSilicon-AppToMic-${V}.zip"
+          mv "linux/dist/AppToMic-${V}-macos-x64.zip"   "linux/dist/6-macOS-Intel-AppToMic-${V}.zip"
+          gh release upload "$TAG" linux/dist/5-macOS-*.zip linux/dist/6-macOS-*.zip
