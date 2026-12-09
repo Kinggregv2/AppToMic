@@ -55,13 +55,13 @@ jobs:
           ls linux/dist/*.pkg.tar.zst
 
       - name: The .deb installs on Debian
-        run: docker run --rm -v "$PWD/linux/dist:/dist:ro" debian:13 sh -c "apt-get update -qq && apt-get install -y --no-install-recommends /dist/*.deb && test -x /opt/apptomic/AppToMic"
+        run: docker run --rm -v "$PWD/linux/dist:/dist:ro" debian:13 sh -c "apt-get update -qq && apt-get install -y --no-install-recommends /dist/*_amd64.deb && test -x /opt/apptomic/AppToMic"
 
       - name: The .rpm installs on Fedora
-        run: docker run --rm -v "$PWD/linux/dist:/dist:ro" fedora:latest sh -c "dnf install -y --setopt=install_weak_deps=False /dist/*.rpm && test -x /opt/apptomic/AppToMic"
+        run: docker run --rm -v "$PWD/linux/dist:/dist:ro" fedora:latest sh -c "dnf install -y --setopt=install_weak_deps=False /dist/*.x86_64.rpm && test -x /opt/apptomic/AppToMic"
 
       - name: The Arch package installs on Arch
-        run: docker run --rm -v "$PWD/linux/dist:/dist:ro" archlinux:latest sh -c "pacman -Syu --noconfirm >/dev/null && pacman -U --noconfirm /dist/*.pkg.tar.zst && test -x /opt/apptomic/AppToMic"
+        run: docker run --rm -v "$PWD/linux/dist:/dist:ro" archlinux:latest sh -c "pacman -Syu --noconfirm >/dev/null && pacman -U --noconfirm /dist/*-x86_64.pkg.tar.zst && test -x /opt/apptomic/AppToMic"
 
       - name: Publish the release
         env:
@@ -77,6 +77,8 @@ jobs:
           | Debian 13, Ubuntu 24.04 or newer | \`apptomic_${V}_amd64.deb\` | \`sudo apt install ./apptomic_${V}_amd64.deb\` |
           | Fedora | \`apptomic-$V-1.x86_64.rpm\` | \`sudo dnf install ./apptomic-$V-1.x86_64.rpm\` |
           | Other Linux | \`AppToMic-$V-linux-x64.tar.gz\` | unpack, run \`AppToMic/AppToMic\` |
+          | Raspberry Pi and other ARM computers, 64-bit system (\`uname -m\`: aarch64) | the files with \`arm64\` / \`aarch64\` in their names | as above, for your distribution |
+          | Raspberry Pi, 32-bit system (\`uname -m\`: armv7l) | the files with \`armhf\` / \`armv7\` / \`linux-arm\` in their names | as above |
           | macOS 14 or newer, Apple Silicon (M1 …) | \`AppToMic-$V-macos-arm64.zip\` | unzip, move \`App to Mic\` to Applications; the first time: System Settings → Privacy & Security → Open Anyway |
           | macOS 14 or newer, Intel | \`AppToMic-$V-macos-x64.zip\` | the same |
 
