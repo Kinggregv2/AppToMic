@@ -899,7 +899,7 @@ namespace AppToMic
         void RunWeb(string url)
         {
             var r = (HttpWebRequest)WebRequest.Create(url);
-            r.UserAgent = "AppToMic"; r.Timeout = 10000; r.ReadWriteTimeout = 10000;
+            r.UserAgent = "AudioNodes"; r.Timeout = 10000; r.ReadWriteTimeout = 10000;
             req = r;
             using (var resp = (HttpWebResponse)r.GetResponse())
             using (var s = resp.GetResponseStream())

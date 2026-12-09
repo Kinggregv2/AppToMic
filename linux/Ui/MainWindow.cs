@@ -44,7 +44,7 @@ namespace AppToMic
         {
             Ui.Main = this;
             Param.OnUi = Ui.Post;   // numbers wired into settings change option lists on this thread
-            Title = "App to Mic";
+            Title = "Audio Nodes";
             Width = 1200; Height = 720; MinWidth = 640; MinHeight = 400;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Skin.Apply(this);
@@ -515,7 +515,7 @@ namespace AppToMic
         // ---------------------------------------------------------------- import / export
         async void ExportLayout()
         {
-            string path = await Ui.PickSave(this, "Export layout", "My layout.atm", "atm", "App to Mic layout");
+            string path = await Ui.PickSave(this, "Export layout", "My layout.atm", "atm", "Audio Nodes layout");
             if (path == null) return;
             try { graph.Save(path); SetStatus("Exported to " + Path.GetFileName(path), Skin.Good); }
             catch (Exception e) { SetStatus("Export failed: " + e.Message, Skin.Bad); }
@@ -559,7 +559,7 @@ namespace AppToMic
 
         async void ImportLayout()
         {
-            string path = await Ui.PickOpen(this, "Import layout", "App to Mic layout", "*.atm");
+            string path = await Ui.PickOpen(this, "Import layout", "Audio Nodes layout", "*.atm");
             if (path == null) return;
             Graph loaded;
             try

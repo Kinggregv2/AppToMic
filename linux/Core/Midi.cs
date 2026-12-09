@@ -24,7 +24,7 @@ namespace AppToMic
         readonly Dictionary<int, Instrument> melodic = new Dictionary<int, Instrument>(), drums = new Dictionary<int, Instrument>();
 
         static DlsSet cached; static readonly object cl = new object();
-        // Linux: copy gm.dls from a Windows install (C:\Windows\System32\drivers) into ~/.local/share/AppToMic
+        // Linux: copy gm.dls from a Windows install (C:\Windows\System32\drivers) into ~/.local/share/AudioNodes
         public static string FilePath
         {
             get
@@ -449,8 +449,8 @@ namespace AppToMic
                     restart = true;
                     song = s;
                 }
-                catch (FileNotFoundException) { Error = "Needs gm.dls from Windows (System32/drivers) in ~/.local/share/AppToMic"; }
-                catch (DirectoryNotFoundException) { Error = "Needs gm.dls from Windows (System32/drivers) in ~/.local/share/AppToMic"; }
+                catch (FileNotFoundException) { Error = "Needs gm.dls from Windows (System32/drivers) in ~/.local/share/AudioNodes"; }
+                catch (DirectoryNotFoundException) { Error = "Needs gm.dls from Windows (System32/drivers) in ~/.local/share/AudioNodes"; }
                 catch (Exception e) { if (loadedPath == path) Error = "Can't read this file (" + e.Message.Trim() + ")"; }
             }) { IsBackground = true, Name = "midi-load" }.Start();
         }

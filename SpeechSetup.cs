@@ -73,8 +73,8 @@ namespace AppToMic
                 }
                 if (busy) Say("Installing. This downloads several GB and can take a while; you can close this window, it keeps going.", SystemColors.GrayText);
                 else if (lastExit == 0) Say("Done. The speech nodes work now.", Theme.Good);
-                else if (lastExit == -2) Say("Stopped. It carries on (finished downloads are kept) the next time App to Mic starts with a speech node in the layout.", SystemColors.GrayText);
-                else if (lastExit != null) Say("The install stopped with an error (see the last lines below). It's tried again the next time App to Mic starts; finished downloads are kept.", Theme.Bad);
+                else if (lastExit == -2) Say("Stopped. It carries on (finished downloads are kept) the next time Audio Nodes starts with a speech node in the layout.", SystemColors.GrayText);
+                else if (lastExit != null) Say("The install stopped with an error (see the last lines below). It's tried again the next time Audio Nodes starts; finished downloads are kept.", Theme.Bad);
                 else if (!SttInstalled) Say("It installs by itself when you add Speech to text, Language detect or Translate.", SystemColors.GrayText);
                 else Say("", SystemColors.GrayText);
             }
@@ -85,7 +85,7 @@ namespace AppToMic
         {
             if (running != null) return "an install is already running";
             string script = Path.Combine(SpeechEngine.Dir, "setup.ps1");
-            if (!File.Exists(script)) return "the installer (engine\\setup.ps1) is missing next to AppToMic.exe; unpack the whole download, not just the program";
+            if (!File.Exists(script)) return "the installer (engine\\setup.ps1) is missing next to AudioNodes.exe; unpack the whole download, not just the program";
             long needGb = all ? 10 : 6;
             try
             {
@@ -150,7 +150,7 @@ namespace AppToMic
             return f.Length >= 11 ? f[0] + " % of " + f[1] + ", " + f[10] + " left" : line;
         }
 
-        // also called when App to Mic quits, so no install is left running unseen. PowerShell's own downloads and
+        // also called when Audio Nodes quits, so no install is left running unseen. PowerShell's own downloads and
         // pip run as child processes, so the whole tree is ended.
         public static void StopInstall()
         {

@@ -17,7 +17,7 @@ namespace AppToMic
 {
     class MainForm : Form
     {
-        static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AppToMic");
+        static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "AudioNodes");
         static readonly string GraphPath = Environment.GetEnvironmentVariable("APPTOMIC_GRAPH") ?? Path.Combine(Dir, "graph.txt");   // override: for testing only
 
         readonly Engine engine = new Engine();
@@ -34,7 +34,7 @@ namespace AppToMic
 
         public MainForm()
         {
-            Text = "App to Mic";
+            Text = "Audio Nodes";
             Font = new Font("Segoe UI", 9.5f);
             // numbers wired into settings change option lists on this thread
             Param.OnUi = a => { try { if (IsHandleCreated && !IsDisposed) BeginInvoke(a); } catch { } };
@@ -504,7 +504,7 @@ namespace AppToMic
         }
 
         // ---------------------------------------------------------------- import / export
-        const string LayoutFilter = "App to Mic layout (*.atm)|*.atm|All files|*.*";
+        const string LayoutFilter = "Audio Nodes layout (*.atm)|*.atm|All files|*.*";
 
         void ExportLayout()
         {
@@ -669,6 +669,7 @@ namespace AppToMic
         [STAThread]
         static void Main()
         {
+            Renamed.MoveOldFolders();   // before anything reads its settings
             try { SetProcessDPIAware(); } catch { }
             Application.EnableVisualStyles();
             Theme.Init();

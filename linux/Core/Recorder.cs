@@ -57,7 +57,7 @@ namespace AppToMic
             string v = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
             if (string.IsNullOrEmpty(v)) v = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
             if (string.IsNullOrEmpty(v)) v = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            return Path.Combine(v, "App to Mic");
+            return Path.Combine(v, "Audio Nodes");
         }
 
         string Folder()
@@ -139,7 +139,7 @@ namespace AppToMic
             recStartMs = Fx.Ms();
             try
             {
-                string tmp = Path.Combine(Path.GetTempPath(), "apptomic-rec-" + Guid.NewGuid().ToString("N") + ".wav");
+                string tmp = Path.Combine(Path.GetTempPath(), "audionodes-rec-" + Guid.NewGuid().ToString("N") + ".wav");
                 var w = new RecWav(tmp);
                 // a few seconds from before the start, so the sound can be lined up with the first picture piece
                 var pre = AudioBetween(recStartMs - (SegSec + 1) * 1000, recStartMs);
@@ -212,7 +212,7 @@ namespace AppToMic
                     var snd = AudioBetween(segs[0].StartMs, segs[segs.Count - 1].EndMs);
                     if (snd != null)
                     {
-                        tmp = Path.Combine(Path.GetTempPath(), "apptomic-replay-" + Guid.NewGuid().ToString("N") + ".wav");
+                        tmp = Path.Combine(Path.GetTempPath(), "audionodes-replay-" + Guid.NewGuid().ToString("N") + ".wav");
                         var w = new RecWav(tmp); w.Write(snd, snd.Length); w.Close();
                     }
                     string dest2 = NewName("Replay", ".mp4");
@@ -260,7 +260,7 @@ namespace AppToMic
         // pieces (copied, not encoded again) + sound from wav starting `skip` seconds in → dest
         void Mux(List<Seg> segs, string wav, double skip, string dest)
         {
-            string listFile = Path.Combine(Path.GetTempPath(), "apptomic-join-" + Guid.NewGuid().ToString("N") + ".txt");
+            string listFile = Path.Combine(Path.GetTempPath(), "audionodes-join-" + Guid.NewGuid().ToString("N") + ".txt");
             File.WriteAllText(listFile, string.Join("\n", segs.Select(s => "file '" + s.File.Replace("\\", "/").Replace("'", "'\\''") + "'")) + "\n");
             try
             {
@@ -318,7 +318,7 @@ namespace AppToMic
                 if (h > maxH) { w = (int)((long)w * maxH / h); h = maxH; }
                 if (w > 1920) { h = (int)((long)h * 1920 / w); w = 1920; }
                 vw = Math.Max(2, w & ~1); vh = Math.Max(2, h & ~1); vfps = Math.Round(fps.Value);
-                segDir = Path.Combine(Path.GetTempPath(), "apptomic-replay-" + Guid.NewGuid().ToString("N"));
+                segDir = Path.Combine(Path.GetTempPath(), "audionodes-replay-" + Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(segDir);
                 deleted.Clear();
                 string e = Encoder(), g = ((int)vfps).ToString();

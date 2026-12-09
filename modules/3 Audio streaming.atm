@@ -1,4 +1,4 @@
-node	1	note	0	20	#title=Audio streaming	Note=Audio streaming.Pick the app in "App audio". The "Audio streaming" switch (also on the Controls page) lets its sound into the call; Volume sets how loud it is next to your voice. You keep hearing the app normally. In your call app, pick the virtual microphone (Linux: AppToMic-Microphone, Windows: CABLE Output) as the microphone.
+node	1	note	0	20	#title=Audio streaming	Note=Audio streaming.Pick the app in "App audio". The "Audio streaming" switch (also on the Controls page) lets its sound into the call; Volume sets how loud it is next to your voice. You keep hearing the app normally. In your call app, pick the virtual microphone (Linux: AudioNodes-Microphone, Windows: CABLE Output) as the microphone.
 node	2	mic	0	340
 node	3	denoise	280	340
 node	4	comp	560	340

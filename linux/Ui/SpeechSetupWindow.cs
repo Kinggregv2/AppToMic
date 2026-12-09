@@ -84,8 +84,8 @@ namespace AppToMic
                 }
                 if (busy) Say("Installing. This downloads several GB and can take a while; you can close this window, it keeps going.", Skin.Dim);
                 else if (lastExit == 0) Say("Done. The speech nodes work now.", Skin.Good);
-                else if (lastExit == -2) Say("Stopped. It carries on (finished downloads are kept) the next time App to Mic starts with a speech node in the layout.", Skin.Dim);
-                else if (lastExit != null) Say("The install stopped with an error (see the last lines below). It's tried again the next time App to Mic starts; finished downloads are kept.", Skin.Bad);
+                else if (lastExit == -2) Say("Stopped. It carries on (finished downloads are kept) the next time Audio Nodes starts with a speech node in the layout.", Skin.Dim);
+                else if (lastExit != null) Say("The install stopped with an error (see the last lines below). It's tried again the next time Audio Nodes starts; finished downloads are kept.", Skin.Bad);
                 else if (!SttInstalled) Say("It installs by itself when you add Speech to text, Language detect or Translate.", Skin.Dim);
                 else Say("", Skin.Dim);
             }
@@ -166,7 +166,7 @@ namespace AppToMic
 
         void Stop() { StopInstall(); }
 
-        // also called when App to Mic quits, so no install is left running unseen
+        // also called when Audio Nodes quits, so no install is left running unseen
         public static void StopInstall()
         {
             var p = running;

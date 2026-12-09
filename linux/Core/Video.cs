@@ -903,7 +903,7 @@ namespace AppToMic
     // Linux has no built-in virtual webcam; the v4l2loopback kernel module adds one (/dev/videoN). ffmpeg writes
     // our pictures into it, and other apps (browsers, Discord, OBS, …) then list it as a camera.
     //   package: v4l2loopback-dkms (Arch, Debian), akmod-v4l2loopback (Fedora, from RPM Fusion)
-    //   App to Mic installs and loads it itself (Platform/Installer.cs), under the name set on the node
+    //   Audio Nodes installs and loads it itself (Platform/Installer.cs), under the name set on the node
     class VirtualCamNode : Node
     {
         public override string[] Needs { get { return new[] { "ffmpeg", "v4l2loopback" }; } }
@@ -971,7 +971,7 @@ namespace AppToMic
         {
             Stop();
             if (OperatingSystem.IsMacOS())
-            {   // a Mac camera other apps can pick needs a system extension of its own (like OBS's); none comes with App to Mic
+            {   // a Mac camera other apps can pick needs a system extension of its own (like OBS's); none comes with Audio Nodes
                 Error = "No virtual camera on macOS: show the picture with a Preview window and share that window, or capture it in OBS";
                 return;
             }

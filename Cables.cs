@@ -92,7 +92,7 @@ namespace AppToMic
                 string msg; Color col = Theme.Good;
                 try
                 {
-                    string dir = Path.Combine(Path.GetTempPath(), "AppToMic_cable_" + Guid.NewGuid().ToString("N"));
+                    string dir = Path.Combine(Path.GetTempPath(), "AudioNodes_cable_" + Guid.NewGuid().ToString("N"));
                     ZipFile.ExtractToDirectory(zip, dir);
                     // A+B and C+D zips hold one installer per processor type, sometimes for several packs: one per pack name,
                     // the one fitting this Windows
@@ -116,7 +116,7 @@ namespace AppToMic
             th.Start();
         }
 
-        // one cable: its state, the name given to it in App to Mic, and Rename (names live in App to Mic only:
+        // one cable: its state, the name given to it in Audio Nodes, and Rename (names live in Audio Nodes only:
         // Windows and other apps keep showing the driver's own name)
         void AddRow(string text, bool have, string cable, Dictionary<string, string> names)
         {

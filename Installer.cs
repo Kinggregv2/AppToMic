@@ -1,6 +1,6 @@
 // Installs what a node needs the moment it's needed (Windows), so there are no install buttons:
 //   vbcable         the free VB-CABLE driver (the virtual microphone), installed silently; Windows asks once
-//                   whether App to Mic may make changes (the driver needs administrator rights)
+//                   whether Audio Nodes may make changes (the driver needs administrator rights)
 //   yt-dlp          tools\yt-dlp.exe from yt-dlp's GitHub releases, when it isn't next to the program
 //   ffmpeg          ffmpeg.exe (for recording), from the FFmpeg builds on GitHub
 //   obs             OBS Studio, whose virtual camera the Virtual camera node feeds (winget, else OBS's installer)
@@ -32,7 +32,7 @@ namespace AppToMic
         {
             string mine = Path.Combine(AppHome.Dir, "tools");
             try { Directory.CreateDirectory(mine); string t = Path.Combine(mine, ".write-test"); File.WriteAllText(t, ""); File.Delete(t); return mine; }
-            catch { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AppToMic", "tools"); }
+            catch { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AudioNodes", "tools"); }
         }
 
         // a downloaded tool, wherever it is (null if it isn't there)
@@ -137,7 +137,7 @@ namespace AppToMic
             string part = dest + ".part";
             using (var wc = new WebClient())
             {
-                wc.Headers[HttpRequestHeader.UserAgent] = "AppToMic";
+                wc.Headers[HttpRequestHeader.UserAgent] = "AudioNodes";
                 long shown = 0;
                 wc.DownloadProgressChanged += (s, e) =>
                 {
@@ -155,7 +155,7 @@ namespace AppToMic
             File.Move(part, dest);
         }
 
-        static string Temp() { string d = Path.Combine(Path.GetTempPath(), "AppToMic_" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(d); return d; }
+        static string Temp() { string d = Path.Combine(Path.GetTempPath(), "AudioNodes_" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(d); return d; }
 
         // ---- VB-CABLE: the newest driver pack from vb-audio.com, the installer that fits this Windows, run silently
         const string FallbackPack = "46";
@@ -179,7 +179,7 @@ namespace AppToMic
             ZipFile.ExtractToDirectory(zip, files);
             string setup = Machine.PickSetup(Directory.GetFiles(files, "VBCABLE_Setup*.exe", SearchOption.AllDirectories));
             if (setup == null) return "the setup program wasn't in the download";
-            Progress("vbcable", "Windows asks whether App to Mic may make changes: answer Yes");
+            Progress("vbcable", "Windows asks whether Audio Nodes may make changes: answer Yes");
             // -i install, -h without its own window
             var p = Process.Start(new ProcessStartInfo(setup, "-i -h") { UseShellExecute = true, Verb = "runas", WorkingDirectory = Path.GetDirectoryName(setup) });
             if (p != null) p.WaitForExit();
@@ -209,7 +209,7 @@ namespace AppToMic
             }
             catch (Win32Exception) { }   // no winget
             string json;
-            using (var wc = new WebClient()) { wc.Headers[HttpRequestHeader.UserAgent] = "AppToMic"; json = wc.DownloadString("https://api.github.com/repos/obsproject/obs-studio/releases/latest"); }
+            using (var wc = new WebClient()) { wc.Headers[HttpRequestHeader.UserAgent] = "AudioNodes"; json = wc.DownloadString("https://api.github.com/repos/obsproject/obs-studio/releases/latest"); }
             var urls = Regex.Matches(json, "\"browser_download_url\"\\s*:\\s*\"([^\"]+\\.exe)\"").Cast<Match>().Select(m => m.Groups[1].Value).ToList();
             string want = Machine.Arch == "ARM64" ? "arm64" : "x64";
             string url = urls.FirstOrDefault(u => u.IndexOf(want, StringComparison.OrdinalIgnoreCase) >= 0 && u.IndexOf("Installer", StringComparison.OrdinalIgnoreCase) >= 0)
@@ -244,6 +244,45 @@ namespace AppToMic
             File.Move(exe, dest);
             try { Directory.Delete(dir, true); } catch { }
             return null;
+        }
+    }
+
+    // The program used to be called App to Mic. Its folders are moved to the new names on the first start:
+    // %APPDATA%\AppToMic (settings, layout, profiles), %LOCALAPPDATA%\AppToMic (tools), and the speech engine
+    // (several GB) from an "AppToMic" folder next to this program's folder, so nothing is downloaded again.
+    static class Renamed
+    {
+        public static void MoveOldFolders()
+        {
+            foreach (var root in new[] { Environment.SpecialFolder.ApplicationData, Environment.SpecialFolder.LocalApplicationData })
+            {
+                try
+                {
+                    string b = Environment.GetFolderPath(root), old = Path.Combine(b, "AppToMic"), now = Path.Combine(b, "AudioNodes");
+                    if (!Directory.Exists(now) && Directory.Exists(old)) Directory.Move(old, now);
+                }
+                catch { }
+            }
+            try
+            {
+                string engine = Path.Combine(AppHome.Dir, "engine");
+                if (Directory.Exists(Path.Combine(engine, "python"))) return;   // this copy has its own engine already
+                string parent = Path.GetDirectoryName(AppHome.Dir);
+                if (parent == null) return;
+                foreach (var oldDir in new[] { Path.Combine(parent, "AppToMic"), Path.Combine(parent, "App to Mic") })
+                {
+                    string oldEngine = Path.Combine(oldDir, "engine");
+                    if (!Directory.Exists(Path.Combine(oldEngine, "python")) || string.Equals(Path.GetFullPath(oldEngine), Path.GetFullPath(engine), StringComparison.OrdinalIgnoreCase)) continue;
+                    Directory.CreateDirectory(engine);
+                    foreach (var sub in new[] { "python", "models", "downloads" })
+                    {
+                        string from = Path.Combine(oldEngine, sub), to = Path.Combine(engine, sub);
+                        if (Directory.Exists(from) && !Directory.Exists(to)) Directory.Move(from, to);
+                    }
+                    return;
+                }
+            }
+            catch { }
         }
     }
 }

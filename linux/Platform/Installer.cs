@@ -4,6 +4,7 @@
 //                   (no password; the distributions' copies are often too old for YouTube)
 //   v4l2loopback    the virtual camera's kernel module (Linux): package + loading it with our camera's name,
 //                   also on every start of the computer
+//   gstreamer       screen capture on Wayland: GStreamer with its PipeWire plugin, and the desktop portal
 //   speech          the offline speech engine (engine/setup.sh), first its own needs (python venv, curl)
 //   speech-extras   the same with translation and voices
 // Each thing is tried once per run; a failure shows on the node that needs it, with the reason.
@@ -34,6 +35,7 @@ namespace AppToMic
                 case "ffmpeg": return "ffmpeg";
                 case "yt-dlp": return "yt-dlp";
                 case "v4l2loopback": return "the virtual camera (v4l2loopback)";
+                case "gstreamer": return "screen capture for Wayland (GStreamer)";
                 case "speech": return "the speech engine (about 5 GB)";
                 case "speech-extras": return "translation and voices (about 4 GB more)";
             }
@@ -66,6 +68,8 @@ namespace AppToMic
                 case "ffmpeg": have = OnPath("ffmpeg"); break;
                 case "yt-dlp": have = OnPath("yt-dlp"); break;
                 case "v4l2loopback": have = OperatingSystem.IsMacOS() || VirtualCamNode.Devices().Count > 0; break;
+                case "gstreamer": have = OperatingSystem.IsMacOS() || Environment.GetEnvironmentVariable("WAYLAND_DISPLAY") == null
+                                        || (OnPath("gst-launch-1.0") && Sh.Run("sh", "-c", "gst-inspect-1.0 pipewiresrc >/dev/null 2>&1 && echo yes") is string g && g.Contains("yes")); break;
                 case "speech": have = SpeechEngine.Installed && File.Exists(Model("whisper-large-v3")); break;
                 case "speech-extras": have = SpeechEngine.Installed && File.Exists(Model("nllb-200-3.3B")); break;
                 default: have = true; break;
@@ -113,6 +117,7 @@ namespace AppToMic
             {
                 case "yt-dlp": return YtDlp();
                 case "ffmpeg": return Packages(need, Pkg("ffmpeg"));
+                case "gstreamer": return Packages(need, Pkg("gstreamer"));
                 case "v4l2loopback": return VirtualCamera(VirtualCamNode.WantedName);
                 case "speech": return Speech(false);
                 case "speech-extras": return Speech(true);
@@ -135,6 +140,11 @@ namespace AppToMic
             switch (what)
             {
                 case "ffmpeg": return new[] { m == "dnf" ? "ffmpeg-free" : "ffmpeg" };
+                case "gstreamer":
+                    if (m == "apt-get") return new[] { "gstreamer1.0-tools", "gstreamer1.0-plugins-base", "gstreamer1.0-plugins-good", "gstreamer1.0-pipewire", "xdg-desktop-portal" };
+                    if (m == "dnf") return new[] { "gstreamer1", "gstreamer1-plugins-base", "gstreamer1-plugins-good", "pipewire-gstreamer", "xdg-desktop-portal" };
+                    if (m == "pacman") return new[] { "gstreamer", "gst-plugins-base", "gst-plugins-good", "gst-plugin-pipewire", "xdg-desktop-portal" };
+                    return new[] { "gstreamer-plugins-base", "gstreamer-plugins-good", "pipewire-gstreamer", "xdg-desktop-portal" };
                 case "python": return m == "apt-get" ? new[] { "python3", "python3-venv", "curl" } : m == "pacman" ? new[] { "python", "curl" } : m == "brew" ? new[] { "python" } : new[] { "python3", "curl" };
             }
             return new[] { what };
@@ -216,7 +226,7 @@ namespace AppToMic
         {
             using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(30) })
             {
-                http.DefaultRequestHeaders.UserAgent.ParseAdd("AppToMic");
+                http.DefaultRequestHeaders.UserAgent.ParseAdd("AudioNodes");
                 using (var resp = http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead).Result)
                 {
                     resp.EnsureSuccessStatusCode();
@@ -265,8 +275,8 @@ namespace AppToMic
                 script.Add(cmd);
             }
             string opts = "options v4l2loopback devices=1 exclusive_caps=1 card_label=\"" + label + "\"";
-            script.Add("echo '" + opts + "' > /etc/modprobe.d/apptomic-camera.conf");
-            script.Add("echo v4l2loopback > /etc/modules-load.d/apptomic-camera.conf");
+            script.Add("echo '" + opts + "' > /etc/modprobe.d/audionodes-camera.conf");
+            script.Add("echo v4l2loopback > /etc/modules-load.d/audionodes-camera.conf");
             script.Add("modprobe -r v4l2loopback 2>/dev/null; modprobe v4l2loopback devices=1 exclusive_caps=1 card_label=\"" + label + "\"");
             return AsRoot("v4l2loopback", string.Join(" && ", script));
         }

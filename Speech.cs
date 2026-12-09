@@ -490,7 +490,7 @@ namespace AppToMic
     }
     // ================================================================== text output
     // Writes every text message to a .txt log: one line each with time, metadata and the text.
-    // A new file per day in Documents\App to Mic logs.
+    // A new file per day in Documents\Audio Nodes logs.
     class TextOutNode : Node
     {
         readonly Param typeIt;
