@@ -83,8 +83,8 @@ Section: sound
 Priority: optional
 Installed-Size: $(du -sk "$ROOT" | cut -f1)
 Homepage: $HOMEPAGE
-Depends: libc6, libgcc-s1, libstdc++6, libicu78 | libicu77 | libicu76 | libicu75 | libicu74 | libicu72 | libicu71 | libicu70, libfontconfig1, libfreetype6, libx11-6, libice6, libsm6, libxrandr2, libxi6, libxcursor1, libxext6, libpulse0, pulseaudio-utils, pipewire, pipewire-bin, pipewire-pulse, wireplumber, ffmpeg
-Recommends: gstreamer1.0-tools, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-pipewire, xdg-desktop-portal, yt-dlp, espeak-ng
+Depends: libc6, libgcc-s1, libstdc++6, libicu78 | libicu77 | libicu76 | libicu75 | libicu74 | libicu72 | libicu71 | libicu70, libfontconfig1, libfreetype6, libx11-6, libice6, libsm6, libxrandr2, libxi6, libxcursor1, libxext6, libpulse0, pulseaudio-utils, pipewire, pipewire-bin, pipewire-pulse, wireplumber, ffmpeg, espeak-ng
+Recommends: gstreamer1.0-tools, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, gstreamer1.0-pipewire, xdg-desktop-portal, yt-dlp
 Suggests: wtype, ydotool, xdotool, x11-xserver-utils, wmctrl, v4l2loopback-dkms, python3-venv, curl
 Description: $SUMMARY
  A node editor for sound: pick an app, your microphone, a file or the screen, process it,
@@ -103,8 +103,8 @@ License:        Unlicense
 URL:            $HOMEPAGE
 AutoReqProv:    no
 Requires:       glibc, libgcc, libstdc++, libicu, fontconfig, freetype, libX11, libICE, libSM, libXrandr, libXi, libXcursor, libXext
-Requires:       pulseaudio-libs, pulseaudio-utils, pipewire, pipewire-utils, pipewire-pulseaudio, wireplumber, /usr/bin/ffmpeg
-Recommends:     gstreamer1, gstreamer1-plugins-base, gstreamer1-plugins-good, pipewire-gstreamer, xdg-desktop-portal, yt-dlp, espeak-ng
+Requires:       pulseaudio-libs, pulseaudio-utils, pipewire, pipewire-utils, pipewire-pulseaudio, wireplumber, /usr/bin/ffmpeg, espeak-ng
+Recommends:     gstreamer1, gstreamer1-plugins-base, gstreamer1-plugins-good, pipewire-gstreamer, xdg-desktop-portal, yt-dlp
 Suggests:       wtype, ydotool, xdotool, xrandr, wmctrl, python3, curl
 
 # the files are a finished .NET program: no stripping, no debug packages, no build ids
@@ -156,13 +156,12 @@ arch=('$PACARCH')
 url="$HOMEPAGE"
 license=('Unlicense')
 depends=('glibc' 'gcc-libs' 'icu' 'fontconfig' 'freetype2' 'libx11' 'libice' 'libsm' 'libxrandr' 'libxi' 'libxcursor' 'libxext'
-         'libpulse' 'pipewire' 'pipewire-pulse' 'wireplumber' 'ffmpeg')
+         'libpulse' 'pipewire' 'pipewire-pulse' 'wireplumber' 'ffmpeg' 'espeak-ng')
 optdepends=('gst-plugin-pipewire: screen capture on Wayland'
             'gst-plugins-base: screen capture on Wayland'
             'gst-plugins-good: screen capture on Wayland'
             'xdg-desktop-portal: screen capture on Wayland'
             'yt-dlp: the YouTube node'
-            'espeak-ng: text to speech'
             'wtype: typing recognised speech into other programs on Wayland'
             'xdotool: typing recognised speech into other programs on X11'
             'xorg-xrandr: screen capture on X11'

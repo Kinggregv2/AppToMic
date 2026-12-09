@@ -69,13 +69,13 @@ bash build.sh --install
 
 ## Extra packages, only for the nodes that need them
 
-The .deb and .rpm install the first three rows on their own; the Arch package lists them as optional.
+Text to speech's system voice (`espeak-ng`) comes with every package. The .deb and .rpm also install the first two rows
+on their own; the Arch package lists them as optional.
 
 | For | Arch | Debian, Ubuntu | Fedora |
 | --- | --- | --- | --- |
 | Screen capture on Wayland (KDE, GNOME) | `gstreamer gst-plugins-base gst-plugins-good gst-plugin-pipewire xdg-desktop-portal` | `gstreamer1.0-tools gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-pipewire xdg-desktop-portal` | `gstreamer1 gstreamer1-plugins-base gstreamer1-plugins-good pipewire-gstreamer xdg-desktop-portal` |
 | YouTube | `yt-dlp` | `yt-dlp` | `yt-dlp` |
-| Text to speech | `espeak-ng` | `espeak-ng` | `espeak-ng` |
 | Screen capture on X11 | `xorg-xrandr wmctrl` | `x11-xserver-utils wmctrl` | `xrandr wmctrl` |
 | Typing recognised speech into other programs | `wtype`, `ydotool` or `xdotool` | same | same |
 | Virtual camera | `v4l2loopback-dkms` | `v4l2loopback-dkms` | `akmod-v4l2loopback` (RPM Fusion) |
