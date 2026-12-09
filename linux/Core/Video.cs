@@ -862,6 +862,43 @@ namespace AppToMic
         }
     }
 
+    // ================================================================== window output (share it as a window)
+    // The picture in a window of its own, under a name you choose, so a call or streaming app can share that
+    // window like any other app (pick it under "share a window"). It opens by itself while the layout runs.
+    class WindowOutNode : Node
+    {
+        readonly Param name;
+        volatile PreviewWindow win;
+
+        public WindowOutNode()
+        {
+            InKind = PortKind.Video; HasOutput = false;
+            name = Text("Window name", "Audio Nodes video");
+            name.OnChanged = () => { var w = win; if (w != null && !w.IsClosed) w.Title = WinTitle; };
+            Button("Open the window", Open);
+        }
+
+        string WinTitle { get { string t = name.Key.Trim(); return t.Length > 0 ? t : "Audio Nodes video"; } }
+        public override bool BypassWhenOff { get { return false; } }
+        public override void Process(float[] input, float[] output) { Array.Clear(output, 0, output.Length); }
+        public override void Start() { Ui.Post(Open); }
+
+        public override void OnFrame(VideoFrame f, string meta)
+        {
+            if (!Enabled) return;
+            var w = win;
+            if (w != null && !w.IsClosed) { w.ShowFrame(f); Info = "Showing " + f.W + "×" + f.H + " in \"" + WinTitle + "\""; }
+            else Info = "The window is closed (\"Open the window\" brings it back)";
+        }
+
+        void Open()
+        {
+            var w = win;
+            if (w == null || w.IsClosed) win = w = new PreviewWindow(WinTitle);
+            w.Show();
+        }
+    }
+
     // ================================================================== virtual camera (v4l2loopback)
     // Linux has no built-in virtual webcam; the v4l2loopback kernel module adds one (/dev/videoN). ffmpeg writes
     // our pictures into it, and other apps (browsers, Discord, OBS, …) then list it as a camera.

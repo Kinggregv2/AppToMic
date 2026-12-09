@@ -3,6 +3,7 @@
 //                   whether App to Mic may make changes (the driver needs administrator rights)
 //   yt-dlp          tools\yt-dlp.exe from yt-dlp's GitHub releases, when it isn't next to the program
 //   ffmpeg          ffmpeg.exe (for recording), from the FFmpeg builds on GitHub
+//   obs             OBS Studio, whose virtual camera the Virtual camera node feeds (winget, else OBS's installer)
 //   speech          the offline speech engine (engine\setup.ps1)
 //   speech-extras   the same with translation and voices
 // Each thing is tried once per run; a failure shows on the node that needs it, with the reason.
@@ -45,11 +46,14 @@ namespace AppToMic
             return null;
         }
 
+        public static string FfmpegExe { get { return Tool("ffmpeg.exe") ?? "ffmpeg.exe"; } }
+
         static string Label(string need)
         {
             switch (need)
             {
                 case "vbcable": return "the virtual microphone (VB-CABLE)";
+                case "obs": return "OBS Studio (for its virtual camera)";
                 case "speech": return "the speech engine (about 5 GB)";
                 case "speech-extras": return "translation and voices (about 4 GB more)";
             }
@@ -74,6 +78,7 @@ namespace AppToMic
                 case "vbcable": return Audio.FindCableInput() != null;
                 case "yt-dlp": return Tool("yt-dlp.exe") != null;
                 case "ffmpeg": return Tool("ffmpeg.exe") != null;
+                case "obs": return VirtualCamNode.ObsInstalled;
                 case "speech": return SpeechEngine.Installed && File.Exists(Model("whisper-large-v3"));
                 case "speech-extras": return SpeechEngine.Installed && File.Exists(Model("nllb-200-3.3B"));
             }
@@ -120,6 +125,7 @@ namespace AppToMic
                 case "vbcable": return VbCable();
                 case "yt-dlp": return YtDlp();
                 case "ffmpeg": return Ffmpeg();
+                case "obs": return Obs();
                 case "speech": return SpeechSetupWindow.RunInstall(false, delegate(string t) { Progress(need, t); });
                 case "speech-extras": return SpeechSetupWindow.RunInstall(true, delegate(string t) { Progress(need, t); });
             }
@@ -189,6 +195,33 @@ namespace AppToMic
             Directory.CreateDirectory(Tools);
             string file = Machine.Arch == "X86" ? "yt-dlp_x86.exe" : "yt-dlp.exe";
             Download("yt-dlp", "https://github.com/yt-dlp/yt-dlp/releases/latest/download/" + file, Path.Combine(Tools, "yt-dlp.exe"));
+            return null;
+        }
+
+        // ---- OBS Studio: winget where Windows has it, else the newest installer from OBS's GitHub releases
+        static string Obs()
+        {
+            try
+            {
+                Progress("obs", "Windows asks whether it may make changes: answer Yes");
+                var w = Process.Start(new ProcessStartInfo("winget", "install --id OBSProject.OBSStudio -e --silent --accept-package-agreements --accept-source-agreements") { UseShellExecute = false, CreateNoWindow = true });
+                if (w != null) { w.WaitForExit(); if (Have("obs")) return null; }
+            }
+            catch (Win32Exception) { }   // no winget
+            string json;
+            using (var wc = new WebClient()) { wc.Headers[HttpRequestHeader.UserAgent] = "AppToMic"; json = wc.DownloadString("https://api.github.com/repos/obsproject/obs-studio/releases/latest"); }
+            var urls = Regex.Matches(json, "\"browser_download_url\"\\s*:\\s*\"([^\"]+\\.exe)\"").Cast<Match>().Select(m => m.Groups[1].Value).ToList();
+            string want = Machine.Arch == "ARM64" ? "arm64" : "x64";
+            string url = urls.FirstOrDefault(u => u.IndexOf(want, StringComparison.OrdinalIgnoreCase) >= 0 && u.IndexOf("Installer", StringComparison.OrdinalIgnoreCase) >= 0)
+                         ?? urls.FirstOrDefault(u => u.IndexOf("Installer", StringComparison.OrdinalIgnoreCase) >= 0 && (want == "arm64") == (u.IndexOf("arm64", StringComparison.OrdinalIgnoreCase) >= 0));
+            if (url == null) return "OBS's installer wasn't found on its download page";
+            if (Machine.Arch == "X86") return "OBS Studio needs 64-bit Windows";
+            string dir = Temp(), exe = Path.Combine(dir, "obs-setup.exe");
+            Download("obs", url, exe);
+            Progress("obs", "Windows asks whether it may make changes: answer Yes");
+            var p = Process.Start(new ProcessStartInfo(exe, "/S") { UseShellExecute = true, Verb = "runas" });
+            if (p != null) p.WaitForExit();
+            try { Directory.Delete(dir, true); } catch { }
             return null;
         }
 

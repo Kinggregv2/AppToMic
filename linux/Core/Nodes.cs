@@ -34,6 +34,7 @@ namespace AppToMic
             E("appout", "App output (be an app's microphone)", "Outputs", () => new AppOutputNode()),
             E("textout", "Text output (.txt log)", "Outputs", () => new TextOutNode()),
             E("save", "Save (audio file or text log)", "Outputs", () => new SaveNode()),
+            E("recorder", "Recorder / instant replay (video + sound)", "Outputs", () => new RecorderNode()),
 
             E("denoise", "Noise suppression", "Voice cleanup", () => new DenoiseNode()),
             E("declick", "Click removal (keyboard/mouse)", "Voice cleanup", () => new DeclickNode()),
@@ -86,6 +87,7 @@ namespace AppToMic
             E("clock", "Clock / timer on the picture", "Video", () => new ClockNode()),
             E("vdelay", "Video delay (lip sync)", "Video", () => new VideoDelayNode()),
             E("preview","Preview window", "Video", () => new PreviewNode()),
+            E("windowout", "Window output (share it as a window)", "Video", () => new WindowOutNode()),
             E("vcam", "Virtual camera (needs v4l2loopback)", "Video", () => new VirtualCamNode()),
 
             E("note", "Note (text on the canvas)", "Routing", () => new NoteNode()),

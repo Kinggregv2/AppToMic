@@ -21,6 +21,7 @@ namespace AppToMic
     static class Installer
     {
         public static readonly string Tools = Path.Combine(AppPaths.Data, "tools");
+        public static string FfmpegExe { get { return "ffmpeg"; } }
         static readonly Dictionary<string, string> state = new Dictionary<string, string>();   // need → "Installing …" / failure text
         static readonly HashSet<string> busy = new HashSet<string>(), failed = new HashSet<string>();
         static readonly Dictionary<string, KeyValuePair<long, bool>> haveCache = new Dictionary<string, KeyValuePair<long, bool>>();
