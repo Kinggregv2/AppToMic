@@ -83,6 +83,13 @@ namespace AppToMic
         static List<Option> Targets()
         {
             var list = new List<Option>();
+            if (OperatingSystem.IsMacOS())
+            {   // macOS: whole screens (ffmpeg's AVFoundation input can't capture a single window)
+                int n = 1;
+                foreach (var d in Cameras.AvFoundation(true)) list.Add(new Option("mac:" + d.Path, "Screen " + n++ + " (" + d.Name + ")"));
+                if (list.Count == 0) list.Add(new Option("mac:", "The main screen"));
+                return list;
+            }
             if (UsePortal) { list.Add(new Option(PortalKey, PortalLabel)); return list; }
             int i = 1;
             foreach (var s in Monitors())
@@ -114,7 +121,7 @@ namespace AppToMic
             if (!Engine.Running) return;
             if (what.Key == "") { Error = UsePortal ? "Click \"Pick a screen or window…\"" : "Pick a screen or window"; return; }
             Error = null; stop = false;
-            thread = new Thread(UsePortal ? (ThreadStart)RunPortal : RunX11) { IsBackground = true, Name = "screen" };
+            thread = new Thread(OperatingSystem.IsMacOS() ? (ThreadStart)RunMac : UsePortal ? RunPortal : RunX11) { IsBackground = true, Name = "screen" };
             thread.Start();
         }
 
@@ -240,6 +247,37 @@ namespace AppToMic
                 if (stop) break;
                 if (problem == null) { failures = 0; continue; }
                 Error = problem;
+                if (fs.ToolMissing) return;
+                Pause(++failures > 5 ? 5000 : 1000);
+            }
+        }
+
+        // ---------------------------------------------------------------- macOS
+        // ffmpeg's AVFoundation input ("Capture screen N"). The first time, macOS asks to allow App to Mic under
+        // System Settings → Privacy & Security → Screen & System Audio Recording.
+        void RunMac()
+        {
+            int failures = 0;
+            while (!stop)
+            {
+                int rate = (int)Math.Round(Math.Max(1, fps.Value));
+                string index = what.Key.StartsWith("mac:") ? what.Key.Substring(4) : "";
+                if (index.Length == 0)
+                {
+                    var first = Cameras.AvFoundation(true).FirstOrDefault();
+                    if (first == null) { Error = "No screen to capture (is ffmpeg installed? brew install ffmpeg)"; return; }
+                    index = first.Path;
+                }
+                var a = new List<string> { "-v", "error", "-nostdin", "-f", "avfoundation", "-capture_cursor", cursor.On ? "1" : "0",
+                    "-framerate", rate.ToString(), "-i", index + ":none",
+                    "-fps_mode", "passthrough", "-pix_fmt", "yuv444p", "-strict", "-1", "-f", "yuv4mpegpipe", "-" };
+                var fs = FrameStream.Start("ffmpeg", a);
+                fs.Matrix = 601;
+                bool got;
+                string problem = Pump(fs, rate, true, out got);
+                if (stop) break;
+                if (problem == null) { failures = 0; continue; }
+                Error = fs.ToolMissing ? "ffmpeg isn't installed (brew install ffmpeg)" : problem + " (is App to Mic allowed to record the screen? System Settings → Privacy & Security)";
                 if (fs.ToolMissing) return;
                 Pause(++failures > 5 ? 5000 : 1000);
             }

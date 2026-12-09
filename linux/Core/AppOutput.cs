@@ -66,7 +66,7 @@ namespace AppToMic
         {
             Stop();
             if (!Engine.Running) return;
-            if (cable.Key == "") { Error = Cables().Count == 0 ? "No virtual cable (is PipeWire running?)" : "Pick a virtual cable"; return; }
+            if (cable.Key == "") { Error = Cables().Count == 0 ? (OperatingSystem.IsMacOS() ? Audio.CableHint : "No virtual cable (is PipeWire running?)") : "Pick a virtual cable"; return; }
             if (app.Key == "") { Error = "Pick an app"; return; }
             Error = null;
             lock (live) live.Add(this);
@@ -81,6 +81,11 @@ namespace AppToMic
             try
             {
                 int n = Audio.SetAppMicrophone(app.Key, CaptureId);
+                if (n < 0)
+                {   // macOS: an app's microphone can only be chosen in the app itself
+                    Info = "In " + AppName() + ", pick \"" + cable.Label + "\" as the microphone";
+                    return;
+                }
                 appliedExe = app.Key; Remember(app.Key, true);
                 Info = n > 0 ? app.Key + "'s mic → " + cable.Label : "Waiting for " + app.Key + " to use a microphone…";
                 lock (live)
@@ -88,6 +93,14 @@ namespace AppToMic
                         Info = "Warning: another App output uses " + cable.Label + " too (both apps hear both)";
             }
             catch (Exception e) { Error = "Can't set " + app.Key + "'s mic: " + e.Message; }
+        }
+
+        string AppName()
+        {
+            if (app.Key == "") return "the app";
+            int dash = app.Label.IndexOf("  —", StringComparison.Ordinal), paren = app.Label.IndexOf("  (", StringComparison.Ordinal);
+            int cut = new[] { dash, paren }.Where(i => i > 0).DefaultIfEmpty(app.Label.Length).Min();
+            return app.Label.Substring(0, cut);
         }
 
         void Release()

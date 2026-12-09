@@ -17,6 +17,18 @@
     <NoWarn>$(NoWarn);CS0649;CS0169;CS0414;CS0420</NoWarn>
   </PropertyGroup>
 
+  <!-- macOS (dotnet publish -r osx-arm64 / osx-x64): the same program, with Core Audio instead of PipeWire.
+       Platform/Audio.cs is the Linux audio backend, Platform/Mac/ the macOS one; everything else is shared. -->
+  <PropertyGroup>
+    <IsMac Condition="$(RuntimeIdentifier.StartsWith('osx'))">true</IsMac>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(IsMac)' == 'true'">
+    <Compile Remove="Platform/Audio.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(IsMac)' != 'true'">
+    <Compile Remove="Platform/Mac/**" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="12.2.1" />
     <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />

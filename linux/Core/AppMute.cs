@@ -1,4 +1,4 @@
-// Keeps apps that are used as "App audio" inputs out of your headphones.
+// Keeps apps that are used as "App audio" inputs out of your headphones (Linux; on macOS the process tap does it).
 // Muting an app would also silence its capture, so instead the volume of the app's own streams
 // is turned down to -80 dB while it's captured, and the capture is boosted back up by the same amount.
 // Original volumes are saved to disk and put back when capture stops (or on the next launch after a crash).
@@ -34,6 +34,7 @@ namespace AppToMic
 
         public static void Hold(string exe)
         {
+            if (OperatingSystem.IsMacOS()) return;   // macOS: the app capture itself mutes the app (see Platform/Mac/Audio.cs)
             if (string.IsNullOrEmpty(exe)) return;
             lock (l)
             {
@@ -47,6 +48,7 @@ namespace AppToMic
 
         public static void Release(string exe)
         {
+            if (OperatingSystem.IsMacOS()) return;   // macOS: the app capture itself mutes the app (see Platform/Mac/Audio.cs)
             if (string.IsNullOrEmpty(exe)) return;
             int vol = -1;
             lock (l)
@@ -74,6 +76,7 @@ namespace AppToMic
         // Turn down any stream of a held app that isn't down yet (new streams, the app restarted, …).
         public static void Refresh()
         {
+            if (OperatingSystem.IsMacOS()) return;   // macOS: the app capture itself mutes the app (see Platform/Mac/Audio.cs)
             List<string> exes; lock (l) exes = holds.Keys.ToList();
             if (exes.Count > 0) SetVolume(exes, LevelRaw, true);
         }
@@ -133,6 +136,7 @@ namespace AppToMic
         // After a crash: put back volumes that were left turned down.
         public static void RestoreLeftovers()
         {
+            if (OperatingSystem.IsMacOS()) return;   // macOS: the app capture itself mutes the app (see Platform/Mac/Audio.cs)
             try
             {
                 if (!File.Exists(StateFile)) return;

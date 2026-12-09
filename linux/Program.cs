@@ -10,6 +10,7 @@ namespace AppToMic
         [STAThread]
         static int Main(string[] args)
         {
+            AppPaths.AddToolFolders();
             if (args.Contains("--selftest")) return SelfTest.Run(args);
             if (args.Contains("--videotest")) return VideoTest.Run(args);
             int mg = Array.IndexOf(args, "--makegraph");   // testing aid: write a layout with the listed node types
@@ -135,6 +136,26 @@ namespace AppToMic
 
         public static int Run(string[] args)
         {
+            Say("system: " + System.Runtime.InteropServices.RuntimeInformation.OSDescription + "  " + System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture);
+            if (OperatingSystem.IsMacOS())
+            {
+                Say("app capture available (macOS 14.4+): " + Audio.CanCaptureApps);
+                foreach (var c in Audio.CablePairs()) Say("  virtual cable: " + c.Label + "  [" + c.Key + "]");
+                foreach (var d in Cameras.AvFoundation(false)) Say("  camera: [" + d.Path + "] " + d.Name);
+                foreach (var d in Cameras.AvFoundation(true)) Say("  screen: [" + d.Path + "] " + d.Name);
+            }
+            if (args.Contains("--voice"))   // the system voice (espeak-ng / macOS "say") through a Text to speech node
+            {
+                var vg = new Graph(); var tts = NodeTypes.Create("tts"); vg.Add(tts);
+                Say("  voices: " + tts.Params.First(p => p.Name == "Voice").Options().Count);
+                tts.Params.First(p => p.Name == "Text").Key = "Hello from App to Mic.";
+                var ve = new Engine(); ve.Start(vg);
+                tts.OnText("Hello from App to Mic.", "", "");
+                double vp = 0; var buf = new float[Engine.BLOCK * 2];
+                for (int k = 0; k < 300; k++) { Thread.Sleep(10); foreach (var x in tts.Out) vp = Math.Max(vp, Math.Abs(x)); }
+                Say("system voice: peak " + vp.ToString("F3") + (vp > 0.01 ? "  OK" : "  NOTHING") + (tts.Status != null ? "  [" + tts.Status + "]" : ""));
+                ve.Stop();
+            }
             Say("default sink:   " + Audio.GetDefaultDeviceId(Audio.RENDER));
             Say("default source: " + Audio.GetDefaultDeviceId(Audio.CAPTURE));
             foreach (var d in Audio.GetDevices(Audio.RENDER)) Say("  out: " + d.Id + "  |  " + d.Name);

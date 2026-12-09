@@ -1,0 +1,63 @@
+# Builds the macOS app and runs its self-test on real Macs (Apple Silicon and Intel): devices, the virtual microphone
+# (BlackHole), the system voice, capturing an app, and a screenshot of the window. Start it from the Actions tab.
+name: macOS check
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['macos']
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest     # Apple Silicon
+            arch: arm64
+          - runner: macos-15-intel   # Intel
+            arch: x64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install BlackHole (virtual cable) and ffmpeg
+        run: |
+          brew install --cask blackhole-2ch || true
+          sudo killall coreaudiod || true
+          sleep 5
+          brew install ffmpeg || true
+
+      - name: Build and sign the app
+        run: bash linux/package-mac.sh 0.0.1
+
+      - name: The app is the right kind for this Mac, and signed
+        run: |
+          cd linux/dist && ditto -x -k "AppToMic-0.0.1-macos-${{ matrix.arch }}.zip" app
+          file "app/App to Mic.app/Contents/MacOS/AppToMic"
+          codesign --verify --verbose=2 "app/App to Mic.app"
+
+      - name: Self-test (devices, virtual microphone, system voice, app capture)
+        run: |
+          EXE="linux/dist/app/App to Mic.app/Contents/MacOS/AppToMic"
+          ( for i in $(seq 1 40); do afplay /System/Library/Sounds/Glass.aiff; done ) &
+          sleep 1
+          "$EXE" --selftest --voice --app afplay || echo "self-test exited with $?"
+
+      - name: Screenshot of the window
+        run: |
+          EXE="linux/dist/app/App to Mic.app/Contents/MacOS/AppToMic"
+          "$EXE" --screenshot "$PWD/shot-${{ matrix.arch }}.png" || echo "screenshot run exited with $?"
+          ls -l shot-*.png || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-${{ matrix.arch }}
+          path: |
+            shot-*.png
+            linux/dist/*.zip
