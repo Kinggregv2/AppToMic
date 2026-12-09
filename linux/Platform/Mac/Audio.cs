@@ -350,9 +350,10 @@ namespace AppToMic
         public static List<AppStream> GetAppStreams() { return new List<AppStream>(); }
         public static void SetStreamVolume(int index, int raw) { }
 
+        // only apps playing or recording right now: Core Audio also lists every system service that ever opened a device
         public static List<AppItem> FindApps()
         {
-            return AudioProcesses().GroupBy(p => p.App)
+            return AudioProcesses().GroupBy(p => p.App).Where(g => g.Any(p => p.Out || p.In))
                 .Select(g => new AppItem { ExeName = g.Key, Pid = g.First().Pid, Playing = g.Any(p => p.Out), Label = Label(g) })
                 .OrderByDescending(i => i.Playing).ThenBy(i => i.Label, StringComparer.OrdinalIgnoreCase).ToList();
         }
