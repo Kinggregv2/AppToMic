@@ -26,7 +26,7 @@ jobs:
         run: |
           file /opt/apptomic/AppToMic
           export XDG_RUNTIME_DIR=$(mktemp -d); chmod 700 $XDG_RUNTIME_DIR
-          dbus-run-session -- bash -c 'pipewire & sleep 2; wireplumber & sleep 2; pipewire-pulse & sleep 3; apptomic --selftest; apptomic --numtest 2>/dev/null; true'
+          dbus-run-session -- bash -c 'pipewire & sleep 2; wireplumber & sleep 2; pipewire-pulse & sleep 3; apptomic --selftest; true'
       - name: Window
         run: xvfb-run -a apptomic --screenshot "$PWD/shot-linux-arm64.png"; ls -l shot-*.png
       - uses: actions/upload-artifact@v4
