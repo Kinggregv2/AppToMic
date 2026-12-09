@@ -50,6 +50,7 @@ namespace AppToMic
             E("agc", "Auto loudness", "Volume & dynamics", () => new AgcNode()),
             E("comp", "Compressor", "Volume & dynamics", () => new CompressorNode()),
             E("limit", "Limiter", "Volume & dynamics", () => new LimiterNode()),
+            E("duck", "Ducking (A quieter while B plays)", "Volume & dynamics", () => new DuckNode()),
 
             E("eq", "Equalizer", "Tone & pitch", () => new EqNode()),
             E("pitch", "Pitch shift", "Tone & pitch", () => new PitchNode()),
