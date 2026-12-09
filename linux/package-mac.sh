@@ -52,7 +52,9 @@ EOF
     if command -v codesign >/dev/null 2>&1; then
         # ad-hoc: every file in Contents/MacOS signed on its own (the .NET files that aren't code too, or the app's
         # signature counts them as unsigned parts), then the app itself
-        find "$APP/Contents/MacOS" -type f -print0 | while IFS= read -r -d '' f; do codesign --force -s - "$f"; done
+        # (the main program last, as part of the app: signing it on its own signs the whole app, which then finds
+        # the files not signed yet)
+        find "$APP/Contents/MacOS" -type f ! -path "$APP/Contents/MacOS/AppToMic" -print0 | while IFS= read -r -d '' f; do codesign --force -s - "$f"; done
         codesign --force -s - "$APP"
         codesign --verify --verbose=1 "$APP"
         (cd "$WORK/$ARCH" && ditto -c -k --keepParent "$NAME.app" "$OLDPWD/$OUT")
