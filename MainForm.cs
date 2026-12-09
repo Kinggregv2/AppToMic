@@ -23,7 +23,7 @@ namespace AppToMic
         readonly Engine engine = new Engine();
         Graph graph;
         readonly NodeEditor editor = new NodeEditor();
-        readonly Button installBtn = new Button(), tabNodes = new Button(), tabControls = new Button(), cablesBtn = new Button(), speechBtn = new Button(), examplesBtn = new Button(), importBtn = new Button(), exportBtn = new Button();
+        readonly Button installBtn = new Button(), tabNodes = new Button(), tabControls = new Button(), cablesBtn = new Button(), speechBtn = new Button(), modulesBtn = new Button(), importBtn = new Button(), exportBtn = new Button();
         readonly FlowLayoutPanel controlsPage = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, Padding = new Padding(16), Visible = false };
         readonly Label noControls = new Label { AutoSize = true, Margin = new Padding(4) };
         readonly System.Windows.Forms.Timer controlsTick = new System.Windows.Forms.Timer { Interval = 250 };
@@ -54,15 +54,15 @@ namespace AppToMic
             status.AutoSize = true; status.Margin = new Padding(10, 9, 3, 3);
             cablesBtn.Text = "Virtual cables"; cablesBtn.AutoSize = true; cablesBtn.MinimumSize = new Size(0, 30); cablesBtn.Margin = new Padding(16, 3, 3, 3);
             cablesBtn.Click += delegate { using (var w = new CablesWindow(InstallCable)) w.ShowDialog(this); };
-            importBtn.Text = "Import…"; exportBtn.Text = "Export…"; examplesBtn.Text = "Examples…";
+            importBtn.Text = "Import…"; exportBtn.Text = "Export…"; modulesBtn.Text = "Premade modules…";
             speechBtn.Text = "Speech engine"; speechBtn.AutoSize = true; speechBtn.MinimumSize = new Size(0, 30);
             speechBtn.Click += delegate { using (var w = new SpeechSetupWindow()) w.ShowDialog(this); };
-            foreach (var b in new[] { examplesBtn, importBtn, exportBtn }) { b.AutoSize = true; b.MinimumSize = new Size(0, 30); }
-            examplesBtn.Click += delegate { ShowExamples(); };
+            foreach (var b in new[] { modulesBtn, importBtn, exportBtn }) { b.AutoSize = true; b.MinimumSize = new Size(0, 30); }
+            modulesBtn.Click += delegate { ShowModules(); };
             importBtn.Margin = new Padding(16, 3, 3, 3);
             importBtn.Click += delegate { ImportLayout(); };
             exportBtn.Click += delegate { ExportLayout(); };
-            bar.Controls.Add(cablesBtn); bar.Controls.Add(speechBtn); bar.Controls.Add(examplesBtn); bar.Controls.Add(importBtn); bar.Controls.Add(exportBtn); bar.Controls.Add(installBtn); bar.Controls.Add(status);
+            bar.Controls.Add(cablesBtn); bar.Controls.Add(speechBtn); bar.Controls.Add(modulesBtn); bar.Controls.Add(importBtn); bar.Controls.Add(exportBtn); bar.Controls.Add(installBtn); bar.Controls.Add(status);
 
             help = new Label
             {
@@ -398,27 +398,39 @@ namespace AppToMic
             }
         }
 
-        // starter layouts: picking one adds its nodes below the current layout
-        void ShowExamples()
+        static readonly string OwnModules = Path.Combine(Dir, "modules");
+
+        // premade modules: picking one adds its nodes below the current layout
+        void ShowModules()
         {
             var menu = new ContextMenuStrip { ShowImageMargin = false };
-            foreach (var ex in Examples.All)
+            var modules = Modules.All(OwnModules);
+            if (modules.Count == 0) menu.Items.Add(new ToolStripMenuItem("No premade modules found") { Enabled = false });
+            foreach (var mod in modules)
             {
-                var e = ex;
-                var item = new ToolStripMenuItem(e.Name) { ToolTipText = e.About, Font = new Font(Font, FontStyle.Bold) };
+                var m = mod;
+                var item = new ToolStripMenuItem(m.Name.Replace("&", "&&")) { ToolTipText = m.About, Font = new Font(Font, FontStyle.Bold) };
                 item.Click += delegate
                 {
                     Graph loaded;
-                    try { loaded = Graph.FromText(e.Layout); }
-                    catch (Exception x) { SetStatus("Couldn't open the example: " + x.Message, Theme.Bad); return; }
+                    try { loaded = Graph.Load(m.Path); }
+                    catch (Exception x) { SetStatus("Couldn't open the module: " + x.Message, Theme.Bad); return; }
                     ShowPage(false);
                     editor.AddLayout(loaded);   // next to what is there; nothing is replaced
-                    SetStatus("Added the example \"" + e.Name + "\" below your layout (its nodes are selected: Del removes them).", Theme.Good);
+                    SetStatus("Added the module \"" + m.Name + "\" below your layout (its nodes are selected: Del removes them).", Theme.Good);
                 };
                 menu.Items.Add(item);
-                menu.Items.Add(new ToolStripLabel(e.About) { ForeColor = SystemColors.GrayText, AutoSize = false, Width = 380, Height = 36, TextAlign = ContentAlignment.TopLeft, Margin = new Padding(12, 0, 0, 6) });
+                if (m.About.Length > 0)
+                    menu.Items.Add(new ToolStripLabel(m.About) { ForeColor = SystemColors.GrayText, AutoSize = false, Width = 380, Height = 36, TextAlign = ContentAlignment.TopLeft, Margin = new Padding(12, 0, 0, 6) });
             }
-            menu.Show(examplesBtn, new Point(0, examplesBtn.Height));
+            menu.Items.Add(new ToolStripSeparator());
+            var own = new ToolStripMenuItem("Open my modules folder (put your own .atm files here)");
+            own.Click += delegate
+            {
+                try { Directory.CreateDirectory(OwnModules); Process.Start("explorer.exe", "\"" + OwnModules + "\""); } catch { }
+            };
+            menu.Items.Add(own);
+            menu.Show(modulesBtn, new Point(0, modulesBtn.Height));
         }
 
         void ImportLayout()

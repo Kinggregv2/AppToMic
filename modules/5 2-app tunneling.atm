@@ -1,0 +1,12 @@
+node	1	note	0	20	#title=2-app tunneling	Note=2-app tunneling.Pick the two apps in the "App audio" nodes and the same apps in the "App output" nodes, crossed over: App 1's sound goes to App 2's microphone, and App 2's sound to App 1's. Each App output needs its own virtual cable (Linux: add one in "Virtual cables"; Windows: VB-CABLE plus CABLE-A). Your own voice goes into both.
+node	2	app	0	340	#title=App 1 (its sound)	Mute in my headphones=0
+node	3	appout	620	340	#title=App 2 (its microphone)
+node	4	app	0	860	#title=App 2 (its sound)	Mute in my headphones=0
+node	5	appout	620	860	#title=App 1 (its microphone)
+node	6	mic	0	600
+node	7	denoise	300	600
+link	2	3	0	0
+link	4	5	0	0
+link	6	7	0	0
+link	7	3	0	0
+link	7	5	0	0

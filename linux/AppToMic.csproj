@@ -28,6 +28,7 @@
     <Content Include="..\engine\server.py" Link="engine\server.py" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\engine\languages.tsv" Link="engine\languages.tsv" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="engine\setup.sh" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\modules\*.atm" Link="modules\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

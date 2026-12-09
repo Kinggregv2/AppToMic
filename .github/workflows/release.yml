@@ -100,5 +100,7 @@ jobs:
           New-Item -ItemType Directory zip\AppToMic\engine | Out-Null
           Copy-Item AppToMic.exe, README.md, LICENSE zip\AppToMic\
           Copy-Item engine\server.py, engine\languages.tsv, engine\setup.ps1 zip\AppToMic\engine\
+          New-Item -ItemType Directory zip\AppToMic\modules | Out-Null
+          Copy-Item modules\*.atm zip\AppToMic\modules\
           Compress-Archive -Path zip\AppToMic -DestinationPath "AppToMic-$v-windows-x64.zip"
           gh release upload $env:TAG "AppToMic-$v-windows-x64.zip"

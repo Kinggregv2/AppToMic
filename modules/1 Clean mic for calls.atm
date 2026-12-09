@@ -1,0 +1,14 @@
+node	1	note	0	20	#title=Clean mic for calls	Note=Clean mic for calls.Your voice goes through noise suppression, click removal and a gate, then is evened out. In your call app, pick the virtual microphone (Linux: AppToMic-Microphone, Windows: CABLE Output) as the microphone.
+node	2	mic	0	340
+node	3	denoise	280	340
+node	4	declick	560	340
+node	5	gate	840	340
+node	6	comp	1120	340
+node	7	limit	1400	340
+node	8	out	1680	340
+link	2	3	0	0
+link	3	4	0	0
+link	4	5	0	0
+link	5	6	0	0
+link	6	7	0	0
+link	7	8	0	0
