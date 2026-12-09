@@ -741,6 +741,24 @@ namespace AppToMic
             Fire(); Invalidate();
         }
 
+        // Adds another layout's nodes and wires below the ones already here (the examples), selects them and
+        // scrolls to them. The nodes start at once if the engine is running.
+        public void AddLayout(Graph other)
+        {
+            List<Node> mine = Snapshot(), theirs;
+            List<Link> wires;
+            lock (other.Lock) { theirs = other.Nodes.ToList(); wires = other.Links.ToList(); }
+            if (theirs.Count == 0) return;
+            float left = theirs.Min(n => n.X), top = theirs.Min(n => n.Y);
+            float dx = (mine.Count > 0 ? mine.Min(n => n.X) : 0) - left;
+            float dy = (mine.Count > 0 ? (float)mine.Max(n => n.Y + HeightOf(n)) + 120 : 0) - top;
+            selection.Clear();
+            foreach (var n in theirs) { n.Id = 0; n.X += dx; n.Y += dy; Graph.Add(n); selection.Add(n); }
+            foreach (var l in wires) Graph.Connect(l.From, l.To, l.Port, l.FromPort);
+            pan = new PointF(40 - (left + dx), 40 - (top + dy));
+            Fire(); Invalidate();
+        }
+
         public void Rename(Node n)
         {
             using (var f = new Form())
