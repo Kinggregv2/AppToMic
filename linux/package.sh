@@ -60,9 +60,11 @@ Type=Application
 Name=Audio Nodes
 Comment=$SUMMARY
 Exec=audionodes
+Icon=audionodes
 Terminal=false
 Categories=AudioVideo;Audio;
 EOF
+for s in 16 24 32 48 64 128 256 512; do install -Dm644 "../icon/linux/$s.png" "$ROOT/usr/share/icons/hicolor/${s}x${s}/apps/audionodes.png"; done
 cp README.md "$ROOT/usr/share/doc/audionodes/README.md"
 cp ../LICENSE "$ROOT/usr/share/doc/audionodes/LICENSE"
 # file modes by hand: sources kept on a Windows drive arrive with everything executable
@@ -133,6 +135,7 @@ cp -a "$ROOT/." %{buildroot}/
 /usr/bin/audionodes
 /usr/bin/audionodes-speech-setup
 /usr/share/applications/audionodes.desktop
+/usr/share/icons/hicolor/*/apps/audionodes.png
 /usr/share/doc/audionodes
 EOF
 # format 4: readable by every rpm in use (a newer rpmbuild would otherwise write format 6)

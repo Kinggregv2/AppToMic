@@ -45,6 +45,7 @@ namespace AppToMic
             Ui.Main = this;
             Param.OnUi = Ui.Post;   // numbers wired into settings change option lists on this thread
             Title = "Audio Nodes";
+            try { string ic = Path.Combine(AppPaths.Program, "icon.png"); if (File.Exists(ic)) Icon = new WindowIcon(ic); } catch { }
             Width = 1200; Height = 720; MinWidth = 640; MinHeight = 400;
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             Skin.Apply(this);

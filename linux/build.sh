@@ -21,6 +21,7 @@ Type=Application
 Name=Audio Nodes
 Comment=Route app audio and your microphone into a virtual microphone
 Exec=$APP/AudioNodes
+Icon=$APP/icon.png
 Terminal=false
 Categories=AudioVideo;Audio;
 EOF

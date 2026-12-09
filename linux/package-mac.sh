@@ -31,6 +31,7 @@ for ARCH in arm64 x64; do
     <key>CFBundleDisplayName</key><string>$NAME</string>
     <key>CFBundleIdentifier</key><string>io.github.kinggregv2.apptomic</string>
     <key>CFBundleExecutable</key><string>AudioNodes</string>
+    <key>CFBundleIconFile</key><string>AudioNodes</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleVersion</key><string>$VERSION</string>
     <key>CFBundleShortVersionString</key><string>$VERSION</string>
@@ -46,6 +47,7 @@ for ARCH in arm64 x64; do
 EOF
     chmod 755 "$APP/Contents/MacOS/AudioNodes" "$APP/Contents/MacOS/engine/setup.sh"
     cp ../LICENSE README.md "$APP/Contents/Resources/" 2>/dev/null || true
+    cp ../icon/AudioNodes.icns "$APP/Contents/Resources/AudioNodes.icns"
 
     OUT="dist/AudioNodes-${VERSION}-macos-${ARCH}.zip"
     rm -f "$OUT"
