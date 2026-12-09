@@ -109,7 +109,9 @@ jobs:
 
   macos:
     needs: linux
-    runs-on: macos-15
+    # both downloads (Apple Silicon and Intel) are built and signed here; GitHub's Apple Silicon machines are often
+    # unavailable for a long time, its Intel ones aren't
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v5
 

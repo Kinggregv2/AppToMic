@@ -52,6 +52,8 @@ EOF
     if command -v codesign >/dev/null 2>&1; then
         # ad-hoc: every file in Contents/MacOS signed on its own (the .NET files that aren't code too, or the app's
         # signature counts them as unsigned parts), then the app itself
+        # some files come out of the build dated a little in the future, which codesign refuses: date them all now
+        find "$APP" -exec touch {} +
         # (the main program last, as part of the app: signing it on its own signs the whole app, which then finds
         # the files not signed yet)
         find "$APP/Contents/MacOS" -type f ! -path "$APP/Contents/MacOS/AppToMic" -print0 | while IFS= read -r -d '' f; do codesign --force --timestamp=none -s - "$f"; done
