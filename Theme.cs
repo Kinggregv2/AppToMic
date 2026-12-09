@@ -106,6 +106,37 @@ namespace AppToMic
         class DarkRenderer : ToolStripProfessionalRenderer
         {
             public DarkRenderer() : base(new DarkTable()) { RoundedEdges = false; }
+
+            // Menus paint their own background, margin, highlight, border and separators. Left to the base renderer,
+            // these come out in Windows' light system colours whenever Windows reports visual styles as off (virtual
+            // machines, Remote Desktop, "Adjust for best performance"), while the text stays light: almost invisible.
+            protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
+            {
+                if (!(e.ToolStrip is ToolStripDropDown)) { base.OnRenderToolStripBackground(e); return; }
+                using (var b = new SolidBrush(Panel)) e.Graphics.FillRectangle(b, new Rectangle(Point.Empty, e.ToolStrip.Size));
+            }
+            protected override void OnRenderImageMargin(ToolStripRenderEventArgs e)
+            {
+                using (var b = new SolidBrush(Panel)) e.Graphics.FillRectangle(b, e.AffectedBounds);
+            }
+            protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
+            {
+                if (!(e.ToolStrip is ToolStripDropDown)) { base.OnRenderToolStripBorder(e); return; }
+                using (var p = new Pen(Border)) e.Graphics.DrawRectangle(p, 0, 0, e.ToolStrip.Width - 1, e.ToolStrip.Height - 1);
+            }
+            protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
+            {
+                if (!(e.ToolStrip is ToolStripDropDown)) { base.OnRenderMenuItemBackground(e); return; }
+                if (!e.Item.Selected || !e.Item.Enabled) return;   // the menu's own background shows
+                var r = new Rectangle(2, 0, e.Item.Width - 4, e.Item.Height - 1);
+                using (var b = new SolidBrush(Raised2)) e.Graphics.FillRectangle(b, r);
+                using (var p = new Pen(Accent)) e.Graphics.DrawRectangle(p, r);
+            }
+            protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
+            {
+                int y = e.Item.Height / 2;
+                using (var p = new Pen(Border)) e.Graphics.DrawLine(p, 4, y, e.Item.Width - 4, y);
+            }
             protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
             {
                 e.TextColor = e.Item.Enabled ? Text : Dim;
