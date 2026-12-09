@@ -363,6 +363,20 @@ namespace AppToMic
 
         public bool On { get { return v > 0.5f; } set { v = value ? 1 : 0; } }
 
+        // the value as typed: "1.5", "1,5", "-12 dB", "48000" (the unit and spaces are ignored); false if no number is in it
+        public bool SetTyped(string text)
+        {
+            if (text == null) return false;
+            var m = System.Text.RegularExpressions.Regex.Match(text.Replace(',', '.'), @"[-+]?\d*\.?\d+");
+            float f;
+            if (!m.Success || !float.TryParse(m.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out f)) return false;
+            Value = f;
+            return true;
+        }
+
+        // the value for typing over (no unit)
+        public string TypedText { get { return v.ToString("F" + Decimals, CultureInfo.InvariantCulture); } }
+
         public float Norm
         {
             get
