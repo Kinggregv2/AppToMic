@@ -71,7 +71,18 @@ namespace AppToMic
 
         static string Model(string name) { return Path.Combine(SpeechEngine.Dir, "models", name, "model.bin"); }
 
+        static readonly Dictionary<string, long> haveUntil = new Dictionary<string, long>();   // found: not checked again for a minute
+
         public static bool Have(string need)
+        {
+            long now = Environment.TickCount;
+            lock (haveUntil) { long until; if (haveUntil.TryGetValue(need, out until) && now - until < 0) return true; }
+            bool have = Check(need);
+            if (have) lock (haveUntil) haveUntil[need] = now + 60000;
+            return have;
+        }
+
+        static bool Check(string need)
         {
             switch (need)
             {
