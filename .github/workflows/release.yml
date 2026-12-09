@@ -68,6 +68,8 @@ jobs:
       # the same: apt, dnf and pacman don't look at the file name.
       - name: Name the files so the release lists them in order
         run: |
+          # the Arch step above made the folder its container user's: take it back before renaming
+          sudo chown -R "$(id -u):$(id -g)" linux/dist
           cd linux/dist
           V="${TAG#v}"
           mv "apptomic_${V}_amd64.deb"            "2-Debian-Ubuntu-apptomic_${V}_amd64.deb"
