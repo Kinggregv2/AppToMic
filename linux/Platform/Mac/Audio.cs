@@ -65,8 +65,8 @@ namespace AppToMic
         [DllImport(Toolbox)] public static extern int AudioQueueAllocateBuffer(IntPtr queue, uint bytes, out IntPtr buffer);
         [DllImport(Toolbox)] public static extern int AudioQueueEnqueueBuffer(IntPtr queue, IntPtr buffer, uint descriptions, IntPtr d);
         [DllImport(Toolbox)] public static extern int AudioQueueStart(IntPtr queue, IntPtr startTime);
-        [DllImport(Toolbox)] public static extern int AudioQueueStop(IntPtr queue, bool immediate);
-        [DllImport(Toolbox)] public static extern int AudioQueueDispose(IntPtr queue, bool immediate);
+        [DllImport(Toolbox)] public static extern int AudioQueueStop(IntPtr queue, [MarshalAs(UnmanagedType.I1)] bool immediate);
+        [DllImport(Toolbox)] public static extern int AudioQueueDispose(IntPtr queue, [MarshalAs(UnmanagedType.I1)] bool immediate);
         [DllImport(Toolbox)] public static extern int AudioQueueSetProperty(IntPtr queue, uint id, ref IntPtr value, uint size);
 
         // AudioQueueBuffer: capacity (uint), data (pointer), size in bytes (uint), …
@@ -76,7 +76,7 @@ namespace AppToMic
 
         [DllImport(CF)] static extern IntPtr CFStringCreateWithCString(IntPtr alloc, [MarshalAs(UnmanagedType.LPUTF8Str)] string s, uint encoding);
         [DllImport(CF)] static extern long CFStringGetLength(IntPtr s);
-        [DllImport(CF)] static extern bool CFStringGetCString(IntPtr s, byte[] buffer, long size, uint encoding);
+        [DllImport(CF)] [return: MarshalAs(UnmanagedType.I1)] static extern bool CFStringGetCString(IntPtr s, byte[] buffer, long size, uint encoding);   // Boolean: one byte
         [DllImport(CF)] public static extern void CFRelease(IntPtr o);
         [DllImport(CF)] static extern IntPtr CFDictionaryCreateMutable(IntPtr alloc, long capacity, IntPtr keyCallbacks, IntPtr valueCallbacks);
         [DllImport(CF)] static extern void CFDictionarySetValue(IntPtr d, IntPtr key, IntPtr value);
