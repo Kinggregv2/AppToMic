@@ -50,8 +50,9 @@ EOF
     OUT="dist/AppToMic-${VERSION}-macos-${ARCH}.zip"
     rm -f "$OUT"
     if command -v codesign >/dev/null 2>&1; then
-        # ad-hoc: every piece signed from the inside out, then the app itself
-        find "$APP/Contents/MacOS" -type f \( -name "*.dylib" -o -perm -u+x \) -exec codesign --force -s - {} \; 2>/dev/null || true
+        # ad-hoc: every file in Contents/MacOS signed on its own (the .NET files that aren't code too, or the app's
+        # signature counts them as unsigned parts), then the app itself
+        find "$APP/Contents/MacOS" -type f -print0 | while IFS= read -r -d '' f; do codesign --force -s - "$f"; done
         codesign --force -s - "$APP"
         codesign --verify --verbose=1 "$APP"
         (cd "$WORK/$ARCH" && ditto -c -k --keepParent "$NAME.app" "$OLDPWD/$OUT")

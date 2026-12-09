@@ -1,4 +1,4 @@
-# Pushing a tag like v1.0.1 builds App to Mic for Windows, Arch, Debian and Fedora and publishes a release.
+# Pushing a tag like v1.0.1 builds App to Mic for Windows, Arch, Debian, Fedora and macOS and publishes a release.
 # Or, on GitHub: Actions → Release → "Run workflow", type the version (like 1.0.2) and run it: the tag is made for you.
 name: Release
 
@@ -77,8 +77,10 @@ jobs:
           | Debian 13, Ubuntu 24.04 or newer | \`apptomic_${V}_amd64.deb\` | \`sudo apt install ./apptomic_${V}_amd64.deb\` |
           | Fedora | \`apptomic-$V-1.x86_64.rpm\` | \`sudo dnf install ./apptomic-$V-1.x86_64.rpm\` |
           | Other Linux | \`AppToMic-$V-linux-x64.tar.gz\` | unpack, run \`AppToMic/AppToMic\` |
+          | macOS 13 or newer, Apple Silicon (M1 …) | \`AppToMic-$V-macos-arm64.zip\` | unzip, move \`App to Mic\` to Applications; the first time: System Settings → Privacy & Security → Open Anyway |
+          | macOS 13 or newer, Intel | \`AppToMic-$V-macos-x64.zip\` | the same |
 
-          More: [Windows](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/README.md), [Linux](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/linux/README.md)"
+          More: [Windows](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/README.md), [Linux and macOS](https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}/linux/README.md)"
 
   windows:
     needs: linux
@@ -104,3 +106,21 @@ jobs:
           Copy-Item modules\*.atm zip\AppToMic\modules\
           Compress-Archive -Path zip\AppToMic -DestinationPath "AppToMic-$v-windows-x64.zip"
           gh release upload $env:TAG "AppToMic-$v-windows-x64.zip"
+
+  macos:
+    needs: linux
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build the Apple Silicon and Intel apps (ad-hoc signed)
+        run: bash linux/package-mac.sh "${TAG#v}"
+
+      - name: Add them to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" linux/dist/AppToMic-*-macos-*.zip

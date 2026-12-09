@@ -1,6 +1,9 @@
-# App to Mic for Linux
+# App to Mic for Linux and macOS
 
-The Linux build of App to Mic: same nodes and the same look, with Avalonia for the window and PipeWire for the sound.
+The Linux and macOS builds of App to Mic: same nodes and the same look, with Avalonia for the window and PipeWire
+(Linux) or Core Audio (macOS) for the sound. macOS is described [below](#macos).
+
+The Linux build: Avalonia for the window and PipeWire for the sound.
 It needs PipeWire (with `pipewire-pulse` and WirePlumber) and ffmpeg. The Windows sources one folder up are not used,
 apart from `engine/server.py` and `engine/languages.tsv`, so keep the whole `AppToMic` folder together when building.
 
@@ -125,3 +128,43 @@ name have to be picked again.
 | `APPTOMIC_GRAPH=file` | layout file to use instead of `~/.config/AppToMic/graph.txt` |
 
 `AppToMic --selftest` runs the sound path without the window (virtual microphone, a test tone, what is recorded back).
+
+## macOS
+
+Works on Apple Silicon (M1 and newer) and Intel Macs, macOS 13 or newer; capturing an app's sound needs macOS 14.4 or
+newer. Download the zip for your Mac from the [releases page](https://github.com/Kinggregv2/AppToMic/releases):
+`macos-arm64` for Apple Silicon, `macos-x64` for Intel (Apple menu → About This Mac shows which: "Chip Apple M…" or
+"Processor Intel …").
+
+**Install:** unzip it and move **App to Mic** into Applications. The app is signed without a paid Apple certificate,
+so the first time macOS refuses to open it: then go to **System Settings → Privacy & Security**, scroll down and
+click **Open Anyway** (on macOS 13 and 14, right-click the app → Open also works). After that it opens normally.
+
+**Also install** (free):
+
+| What | Why | How |
+| --- | --- | --- |
+| [BlackHole](https://existential.audio/blackhole/) | the virtual microphone (the Mac version of VB-CABLE): App to Mic plays into "BlackHole 2ch", other apps pick "BlackHole 2ch" as their microphone | download it, or in Terminal: `brew install blackhole-2ch` (a second cable: `blackhole-16ch`) |
+| [Homebrew](https://brew.sh) + ffmpeg | screen, camera, video files, YouTube | `brew install ffmpeg yt-dlp` |
+
+Restart App to Mic after installing BlackHole.
+
+**Permissions** (macOS asks the first time each is used; they are in System Settings → Privacy & Security):
+Microphone, Screen & System Audio Recording (for screen capture and "App audio"), Camera, and Accessibility (only for
+typing recognised speech into other apps).
+
+**What works differently on a Mac:**
+
+- **App audio** captures an app through macOS's own app-audio capture (14.4 or newer). "Mute in my headphones" mutes
+  the app for you while it is captured, without changing its volume.
+- **App output** can't switch another app's microphone (macOS doesn't allow that): it plays into the virtual cable and
+  tells you which microphone to pick in that app.
+- **Virtual cables** are BlackHole devices: install more with Homebrew; they can't be made or renamed from the app.
+- **Screen input** captures whole screens (not single windows).
+- **Virtual camera** isn't available: macOS needs a camera extension for that, which only apps like OBS bring. Show
+  the picture in a Preview window and share that window instead.
+- **Text to speech** uses macOS's own voices for "System voice".
+- **Speech to text, translation and voices** install the same way (the "Speech engine" button); they run on the CPU.
+- Settings, layouts and the speech engine are in `~/Library/Application Support/AppToMic`.
+
+**Building it yourself** (on a Mac, with the .NET 10 SDK): `bash package-mac.sh` makes both zips in `dist/`.
