@@ -98,8 +98,11 @@ namespace AppToMic
                 {
                     string dir = Path.Combine(Path.GetTempPath(), "AppToMic_cable_" + Guid.NewGuid().ToString("N"));
                     ZipFile.ExtractToDirectory(zip, dir);
-                    var setups = Directory.GetFiles(dir, "*Setup*x64*.exe", SearchOption.AllDirectories).OrderBy(x => x).ToList();
-                    if (setups.Count == 0) setups = Directory.GetFiles(dir, "*Setup*.exe", SearchOption.AllDirectories).OrderBy(x => x).ToList();
+                    // A+B and C+D zips hold one installer per processor type, sometimes for several packs: one per pack name,
+                    // the one fitting this Windows
+                    var all = Directory.GetFiles(dir, "*Setup*.exe", SearchOption.AllDirectories);
+                    var setups = all.GroupBy(x => System.Text.RegularExpressions.Regex.Replace(Path.GetFileNameWithoutExtension(x), @"_?(x64|arm64)$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase).ToLowerInvariant())
+                                    .Select(g => Machine.PickSetup(g)).Where(x => x != null).OrderBy(x => x).ToList();
                     if (setups.Count == 0) throw new Exception("no installer found in that zip");
                     foreach (var s in setups)
                     {

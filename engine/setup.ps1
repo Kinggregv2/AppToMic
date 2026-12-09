@@ -29,6 +29,14 @@ function Pip {
     if ($LASTEXITCODE -ne 0) { throw "pip install $args failed (exit code $LASTEXITCODE)" }
 }
 
+# The speech recognition (CTranslate2) only exists for 64-bit Intel/AMD Windows. Windows 11 on ARM runs it through
+# its built-in emulation; 32-bit Windows and Windows 10 on ARM can't.
+$arch = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Environment').PROCESSOR_ARCHITECTURE
+if ($arch -eq 'x86') { throw "The speech engine needs 64-bit Windows: its speech recognition has no 32-bit version." }
+if ($arch -eq 'ARM64' -and [Environment]::OSVersion.Version.Build -lt 22000) {
+    throw "On Windows 10 on ARM the speech engine can't run: it needs Windows 11, which can run 64-bit Intel programs."
+}
+
 # 1. private Python with pip
 if (-not (Test-Path $py)) {
     Get-File "https://www.python.org/ftp/python/3.13.17/python-3.13.17-embed-amd64.zip" "$dl\python-embed.zip"

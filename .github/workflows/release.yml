@@ -72,7 +72,7 @@ jobs:
             --title "App to Mic $V" \
             --notes "| System | Download | Install |
           | --- | --- | --- |
-          | Windows 10 / 11 | \`AppToMic-$V-windows-x64.zip\` | unpack, run \`AppToMic.exe\` |
+          | Windows 7–11, 64-bit or 32-bit, and Windows on ARM | \`AppToMic-$V-windows.zip\` | unpack, run \`AppToMic.exe\` (App audio needs Windows 10 2004 or newer) |
           | Arch, CachyOS | \`apptomic-$V-1-x86_64.pkg.tar.zst\` | \`sudo pacman -U apptomic-$V-1-x86_64.pkg.tar.zst\` |
           | Debian 13, Ubuntu 24.04 or newer | \`apptomic_${V}_amd64.deb\` | \`sudo apt install ./apptomic_${V}_amd64.deb\` |
           | Fedora | \`apptomic-$V-1.x86_64.rpm\` | \`sudo dnf install ./apptomic-$V-1.x86_64.rpm\` |
@@ -104,8 +104,8 @@ jobs:
           Copy-Item engine\server.py, engine\languages.tsv, engine\setup.ps1 zip\AppToMic\engine\
           New-Item -ItemType Directory zip\AppToMic\modules | Out-Null
           Copy-Item modules\*.atm zip\AppToMic\modules\
-          Compress-Archive -Path zip\AppToMic -DestinationPath "AppToMic-$v-windows-x64.zip"
-          gh release upload $env:TAG "AppToMic-$v-windows-x64.zip"
+          Compress-Archive -Path zip\AppToMic -DestinationPath "AppToMic-$v-windows.zip"
+          gh release upload $env:TAG "AppToMic-$v-windows.zip"
 
   macos:
     needs: linux

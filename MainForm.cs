@@ -534,8 +534,7 @@ namespace AppToMic
                     }
                     string files = Path.Combine(dir, "files");
                     ZipFile.ExtractToDirectory(zip, files);
-                    string setup = Directory.GetFiles(files, "VBCABLE_Setup_x64.exe", SearchOption.AllDirectories).FirstOrDefault()
-                                ?? Directory.GetFiles(files, "VBCABLE_Setup*.exe", SearchOption.AllDirectories).FirstOrDefault();
+                    string setup = Machine.PickSetup(Directory.GetFiles(files, "VBCABLE_Setup*.exe", SearchOption.AllDirectories));
                     if (setup == null) throw new Exception("the setup program wasn't in the download.");
                     SetStatus("In the VB-CABLE window, click \"Install Driver\", then close it.", Theme.Warn);
                     var p = Process.Start(new ProcessStartInfo(setup) { UseShellExecute = true, Verb = "runas", WorkingDirectory = Path.GetDirectoryName(setup) });
@@ -566,6 +565,42 @@ namespace AppToMic
                 else if (++tries >= 15) { poll.Dispose(); SetStatus("Not showing up yet. Restart your PC to finish installing the driver.", Theme.Warn); }
             };
             poll.Start();
+        }
+    }
+
+    // What kind of Windows this is, whatever the program itself runs as (on Windows 10 on ARM it runs as 32-bit Intel).
+    static class Machine
+    {
+        // "AMD64", "x86" or "ARM64": Windows' own processor type
+        public static string Arch
+        {
+            get
+            {
+                try
+                {
+                    using (var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"))
+                    {
+                        var v = k == null ? null : k.GetValue("PROCESSOR_ARCHITECTURE") as string;
+                        if (!string.IsNullOrEmpty(v)) return v.ToUpperInvariant();
+                    }
+                }
+                catch { }
+                return Environment.Is64BitOperatingSystem ? "AMD64" : "X86";
+            }
+        }
+
+        // the driver installer that fits this Windows (VB-Audio ships one per processor type in the same zip)
+        public static string PickSetup(IEnumerable<string> setups)
+        {
+            var list = setups.OrderBy(x => x).ToList();
+            string arch = Arch;
+            Func<string, bool> has = tag => list.Any(x => Path.GetFileName(x).IndexOf(tag, StringComparison.OrdinalIgnoreCase) >= 0);
+            Func<string, string> pick = tag => list.First(x => Path.GetFileName(x).IndexOf(tag, StringComparison.OrdinalIgnoreCase) >= 0);
+            if (arch == "ARM64" && has("arm64")) return pick("arm64");
+            if (arch == "AMD64" && has("x64")) return pick("x64");
+            // 32-bit Windows: the one without a processor type in its name
+            var plain = list.FirstOrDefault(x => Path.GetFileName(x).IndexOf("x64", StringComparison.OrdinalIgnoreCase) < 0 && Path.GetFileName(x).IndexOf("arm64", StringComparison.OrdinalIgnoreCase) < 0);
+            return plain ?? list.FirstOrDefault();
         }
     }
 
