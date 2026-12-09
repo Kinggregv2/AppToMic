@@ -247,6 +247,8 @@ namespace AppToMic
         public bool LangIn;   // has a second input that takes a language (sets the node's current language)
         // Second main input (port 2, "B") / second output (output port 1, "B"), used by the Splitter.
         public bool In2, Out2;
+        public PortKind? In2Kind;   // what the second input takes, when not the same as the main input (e.g. video + text)
+        public PortKind KindIn2 { get { return In2Kind ?? InKind; } }
         public PortKind Out2Kind = PortKind.Audio;   // the second output can carry a different kind (e.g. a gate detector's on/off)
         public readonly float[] In2Buf = new float[Engine.BLOCK * 2], Out2Buf = new float[Engine.BLOCK * 2];
         public volatile string In2Meta = "", Out2Meta = "";
@@ -312,6 +314,9 @@ namespace AppToMic
 
         // video: a frame arrives (on the producing node's thread). Frames are shared and read-only: copy what you keep.
         public virtual void OnFrame(VideoFrame frame, string meta) { }
+        // which node sent it and which input it arrived on (0 main, 2 second); nodes with two video inputs, or that
+        // tell several wires apart (multi-view), override this
+        public virtual void OnFrameFrom(Node from, VideoFrame frame, string meta, int port) { if (port == 0) OnFrame(frame, meta); }
 
         protected void EmitFrame(VideoFrame frame, string meta, int fromPort = 0)
         {
@@ -320,9 +325,13 @@ namespace AppToMic
             if (fromPort == 1) Out2Meta = meta ?? ""; else OutMeta = meta ?? "";
             foreach (var l in OutLinks())
             {
-                if (l.FromPort != fromPort || l.Port != 0) continue;
+                if (l.FromPort != fromPort || (l.Port != 0 && l.Port != 2)) continue;
                 l.Touch();
-                try { l.To.InMeta = meta ?? ""; if (l.To.Enabled || !l.To.BypassWhenOff) l.To.OnFrame(frame, meta ?? ""); }
+                try
+                {
+                    if (l.Port == 2) l.To.In2Meta = meta ?? ""; else l.To.InMeta = meta ?? "";
+                    if (l.To.Enabled || !l.To.BypassWhenOff) l.To.OnFrameFrom(this, frame, meta ?? "", l.Port);
+                }
                 catch (Exception e) { l.To.Error = e.Message; }
             }
         }
@@ -503,7 +512,7 @@ namespace AppToMic
             if (port >= Node.SetPort) { int i = port - Node.SetPort; return i < to.Params.Count && to.Params[i].Wireable && numeric; }
             if (port >= Node.BitPort) return port - Node.BitPort < to.BitIns && k == PortKind.Binary;
             if (port == 1) return to.LangIn && k == PortKind.Language;
-            if (port == 2) return to.In2 && (k == to.InKind || to.InKind == PortKind.Number && numeric);
+            if (port == 2) return to.In2 && (k == to.KindIn2 || to.KindIn2 == PortKind.Number && numeric);
             if (port == 3) return to.HasEnable && k == PortKind.Binary;
             return to.HasInput && (k == to.InKind || to.InKind == PortKind.Number && numeric);
         }
@@ -575,20 +584,15 @@ namespace AppToMic
             foreach (var n in order)
             {
                 Array.Clear(input, 0, input.Length);
-                if (n.InKind == PortKind.Audio)
+                if (n.InKind == PortKind.Audio) n.InMeta = Sum(incoming[n], input);
+                else if (n.InKind == PortKind.Binary) n.BinIn = AnyOn(incoming[n]);
+                else if (n.InKind == PortKind.Number) n.NumIn = SumNum(incoming[n]);
+                if (n.In2)
                 {
-                    n.InMeta = Sum(incoming[n], input);
-                    if (n.In2) { Array.Clear(n.In2Buf, 0, n.In2Buf.Length); n.In2Meta = Sum(incoming2[n], n.In2Buf); }
-                }
-                else if (n.InKind == PortKind.Binary)
-                {
-                    n.BinIn = AnyOn(incoming[n]);
-                    if (n.In2) n.BinIn2 = AnyOn(incoming2[n]);
-                }
-                else if (n.InKind == PortKind.Number)
-                {
-                    n.NumIn = SumNum(incoming[n]);
-                    if (n.In2) n.NumIn2 = SumNum(incoming2[n]);
+                    var k2 = n.KindIn2;
+                    if (k2 == PortKind.Audio) { Array.Clear(n.In2Buf, 0, n.In2Buf.Length); n.In2Meta = Sum(incoming2[n], n.In2Buf); }
+                    else if (k2 == PortKind.Binary) n.BinIn2 = AnyOn(incoming2[n]);
+                    else if (k2 == PortKind.Number) n.NumIn2 = SumNum(incoming2[n]);
                 }
                 foreach (var kv in setIn[n])
                 {   // numbers wired into settings: apply when they change

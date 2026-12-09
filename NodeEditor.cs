@@ -317,7 +317,7 @@ namespace AppToMic
             // binary dots are bright when on, dim when off
             if (n.HasInput) DrawPort(g, InPort(n, 0), n.InKind, n.InKind != PortKind.Binary || n.BinIn);
             if (n.LangIn) DrawPort(g, InPort(n, 1), PortKind.Language, true);
-            if (n.In2) DrawPort(g, InPort(n, 2), n.InKind, n.InKind != PortKind.Binary || n.BinIn2);
+            if (n.In2) DrawPort(g, InPort(n, 2), n.KindIn2, n.KindIn2 != PortKind.Binary || n.BinIn2);
             if (n.HasEnable)
             {
                 DrawPort(g, InPort(n, 3), PortKind.Binary, n.Enabled);
