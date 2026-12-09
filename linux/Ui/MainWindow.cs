@@ -404,7 +404,7 @@ namespace AppToMic
             catch (Exception e) { SetStatus("Export failed: " + e.Message, Skin.Bad); }
         }
 
-        // starter layouts: pick one, confirm, and it replaces the current layout
+        // starter layouts: picking one adds its nodes below the current layout
         void ShowExamples()
         {
             var panel = new StackPanel { Width = 380 };
@@ -419,14 +419,15 @@ namespace AppToMic
                 text.Children.Add(about);
                 b.Content = text;
                 b.SetColors(Skin.Panel, Skin.Raised2);
-                b.Click += async delegate
+                b.Click += delegate
                 {
                     fly.Hide();
                     Graph loaded;
                     try { loaded = Graph.FromText(e.Layout); }
                     catch (Exception x) { SetStatus("Couldn't open the example: " + x.Message, Skin.Bad); return; }
-                    bool yes = await Ui.Confirm(this, "Examples", "Replace your current layout with the example \"" + e.Name + "\"?\n\nExport first if you want to keep the current one.");
-                    if (yes) ApplyLayout(loaded, "example \"" + e.Name + "\"");
+                    ShowPage(false);
+                    editor.AddLayout(loaded);   // next to what is there; nothing is replaced
+                    SetStatus("Added the example \"" + e.Name + "\" below your layout (its nodes are selected: Del removes them).", Skin.Good);
                 };
                 panel.Children.Add(b);
             }

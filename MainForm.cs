@@ -398,7 +398,7 @@ namespace AppToMic
             }
         }
 
-        // starter layouts: pick one, confirm, and it replaces the current layout
+        // starter layouts: picking one adds its nodes below the current layout
         void ShowExamples()
         {
             var menu = new ContextMenuStrip { ShowImageMargin = false };
@@ -411,9 +411,9 @@ namespace AppToMic
                     Graph loaded;
                     try { loaded = Graph.FromText(e.Layout); }
                     catch (Exception x) { SetStatus("Couldn't open the example: " + x.Message, Theme.Bad); return; }
-                    var answer = MessageBox.Show(this, e.About + "\n\nReplace your current layout with the example \"" + e.Name + "\"? Export first if you want to keep the current one.",
-                        "Examples", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
-                    if (answer == DialogResult.Yes) ApplyLayout(loaded, "example \"" + e.Name + "\"");
+                    ShowPage(false);
+                    editor.AddLayout(loaded);   // next to what is there; nothing is replaced
+                    SetStatus("Added the example \"" + e.Name + "\" below your layout (its nodes are selected: Del removes them).", Theme.Good);
                 };
                 menu.Items.Add(item);
                 menu.Items.Add(new ToolStripLabel(e.About) { ForeColor = SystemColors.GrayText, AutoSize = false, Width = 380, Height = 36, TextAlign = ContentAlignment.TopLeft, Margin = new Padding(12, 0, 0, 6) });
