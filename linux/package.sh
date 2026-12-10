@@ -104,7 +104,7 @@ Name:           audionodes
 Version:        $VERSION
 Release:        1
 Summary:        $SUMMARY
-License:        Unlicense
+License:        GPL-3.0-or-later
 URL:            $HOMEPAGE
 AutoReqProv:    no
 # the program used to be called App to Mic (package "apptomic"): this one takes its place
@@ -163,7 +163,7 @@ pkgrel=1
 pkgdesc="$SUMMARY"
 arch=('$PACARCH')
 url="$HOMEPAGE"
-license=('Unlicense')
+license=('GPL-3.0-or-later')
 replaces=('apptomic')
 conflicts=('apptomic')
 provides=('apptomic')

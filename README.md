@@ -8,6 +8,6 @@ itself when you add that node; Windows asks once for permission where a driver o
 
 download at:  https://github.com/Kinggregv2/AppToMic/releases
 
-No licence, you can do whatever you want with it, id just apriciate it if you wouldnt claim you made it yourself (even thaugh you can)
+Licence: GNU GPL v3 or later, see LICENSE. Versions released before 10 December 2026 were public domain (Unlicense) and stay that way.
 
 I only check Arch/Cachy os releases after every build, i regularlay check Windows, the rest is checked by an llm with the exeption of macOS for apple silicon chips, if you find any bugs make sure to e-mail me at 2@kinggregv.net
